@@ -1,6 +1,6 @@
 import { makeFork, makeUpper } from './fork.js';
 import { makeTurns } from './turns.js';
-import { makeStation, makeNorth } from './branch.js';
+import { makeStation, makeNorth, makeKota } from './branch.js';
 // Road frame: s = metres along the loop, x = metres right of the centre line.
 export function makeTrack(m) {
   const { n, len } = m, ds = len / n;
@@ -39,9 +39,9 @@ export function makeTrack(m) {
       return r;
     },
   };
-  track.fork = makeFork(track); track.upper = makeUpper(track); track.turns = makeTurns(track); track.station = makeStation(track); track.north = makeNorth(track); track.drives = [track.station, track.north];
+  track.fork = makeFork(track); track.upper = makeUpper(track); track.turns = makeTurns(track); track.station = makeStation(track); track.north = makeNorth(track); track.kota = makeKota(track); track.drives = [track.station, track.north, track.kota];
   // every road that is not the loop, by its number (the loop is 0)
-  track.roads = { 1: track.fork, 2: track.turns[0], 3: track.turns[1], 4: track.upper, 5: track.station, 6: track.north };
+  track.roads = { 1: track.fork, 2: track.turns[0], 3: track.turns[1], 4: track.upper, 5: track.station, 6: track.north, 7: track.kota };
   track.on = (road, s, x) => (track.roads[road] || track).pose(s, x);
   return track;
 }

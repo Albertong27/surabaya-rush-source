@@ -12,8 +12,9 @@ import { choices } from './junction.js';
 import { PLACES } from './plazas.js';
 import { addDistrict } from './gubeng.js';
 import { addNorth, tuguDrop } from './tugu.js';
+import { addKota } from './kota.js';
 
-const $ = s => document.querySelector(s), track = makeTrack(addNorth(addDistrict(map, tuguDrop)));
+const $ = s => document.querySelector(s), track = makeTrack(addKota(addNorth(addDistrict(map, tuguDrop))));
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('sbyrush.' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('sbyrush.' + k, JSON.stringify(v)); } catch {} } };
 const renderer = new THREE.WebGLRenderer({ canvas: $('#view'), antialias: true, powerPreference: 'high-performance' });
 const HAZE = 0xdfe6dc, scene = new THREE.Scene(); scene.background = new THREE.Color(HAZE); scene.fog = new THREE.Fog(HAZE, 90, 290);
@@ -65,7 +66,7 @@ function syncHazards(dt) {
 }
 // traffic lights, only shown in law mode
 const lampGeo = new THREE.CircleGeometry(.2, 14), LAMP = { red: 0xff3324, yellow: 0xffb420, green: 0x35e07a };
-const signals = [...track.lights.map((s, i) => ({ s, i, road: 0 })), ...track.north.lights.map(l => ({ s: track.north.s0 + l.u, i: l.i, road: 6 }))].map(({ s, i, road }) => {
+const signals = [...track.lights.map((s, i) => ({ s, i, road: 0 })), ...[track.north, track.kota].flatMap(r => r.lights.map(l => ({ s: r.s0 + l.u, i: l.i, road: r.id })))].map(({ s, i, road }) => {
   const wide = road ? track.roads[road].hw : track.hw(s), g = new THREE.Group(), h = road ? wide : track.hw(s + 8), q = track.on(road, s + 8, 0), b = new Builder(), lamps = {};
   b.box(.2, 6.6, .2, -h - .5, 0, 0, 0x4e5a58).box(h + .9, .16, .16, -h / 2 - .1, 6.3, 0, 0x4e5a58);
   const heads = [[-h - .5, 2.6], [.2, 4.9]]; for (const [x, y] of heads) b.box(.66, 1.75, .3, x, y, .12, 0x1a1d1f);
@@ -166,7 +167,7 @@ function notice() {
   }
   if (!t && sim.p.road >= 5) t = track.roads[sim.p.road].sight(sim.p.s);
   else if (!t) for (const l of [...LANDMARKS, ...PLACES]) { const d = track.wrap(l.s - sim.p.s + 25); if (d < 95) t = `${l.name} on the ${l.side < 0 || (sim.p.road === 1 && l.name === 'Bambu Runcing') ? 'left' : 'right'}`; }
-  if ((!sim.p.road || sim.p.road === 4) && c !== 'red' && c !== 'yellow') for (const o of CHOICES) { const d = track.wrap(o.s - sim.p.s); if (d > 0 && d < 130) { t = `← ${o.left}   |   ${o.right} →`; c = 'choose'; } }
+  if (c !== 'red' && c !== 'yellow') for (const o of CHOICES) { if ((o.on || 0) !== (sim.p.road === 4 ? 0 : sim.p.road)) continue; const d = track.wrap(o.s - sim.p.s); if (d > 0 && d < 130) { t = `← ${o.left}   |   ${o.right} →`; c = 'choose'; } }
   put('#notice', t); if (shown.nc !== t + c) { shown.nc = t + c; $('#notice').className = 'hud keep ' + (t ? 'show ' : '') + c; }
 }
 let toastT; function toast(t, bad) { const e = $('#toast'); e.textContent = t; e.className = t ? (bad ? 'bad' : 'show') : ''; clearTimeout(toastT); if (t) toastT = setTimeout(() => e.className = '', bad ? 1300 : 900); }

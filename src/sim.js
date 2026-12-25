@@ -36,7 +36,7 @@ export class Sim {
     this.hazards = []; this.wet = 0; this.raining = false; this.rainAt = 22 + this.r2() * 40; this.rainEnd = 0; this.clock0 = opts.clock ?? this.r2();
     this.licence = 100; this.signal = 0; this.signalT = 0; this.overT = 0; this.limitGrace = 0; this.waited = -1; this.faults = 0;
     this.t = track; this.rng = rng; this.key = key; this.spec = VEHICLES[key];
-    this.fk = !this.plain; this.turns = this.plain ? [] : [...track.turns, ...track.drives]; this.st = null; this.lit = {}; this.skipped = 0; // a vehicle's `road` is 0 (the loop), 1 (right road at Bambu Runcing), 2-3 (a right turn), 4 (upper road at Gubeng Pojok) 5 (the drive to Stasiun Gubeng) or 6 (the drive to Tugu Pahlawan)
+    this.fk = !this.plain; this.turns = this.plain ? [] : [...track.turns, ...track.drives]; this.st = null; this.lit = {}; this.skipped = 0; // a vehicle's `road` is 0 (the loop), 1 (right road at Bambu Runcing), 2-3 (a right turn), 4 (upper road at Gubeng Pojok) 5 (the drive to Stasiun Gubeng) 6 (the drive to Tugu Pahlawan) or 7 (the drive to Kota Lama, which leaves road 6)
     this.p = { road: 0, s: startS, x: track.laneX(startS, 1), vx: 0, v: 0, w: this.spec.w, l: this.spec.l, hp: this.spec.hp };
     this.k = (DENSITY[opts.traffic] || DENSITY.normal).k; const on = !this.plain && track.roads[opts.road]; if (on) { this.p.road = on.id; this.p.x = on.laneX(1); } // may start on a side road
     this.pick(); this.start = startS; this.time = 0; this.score = 0; this.bonus = 0; this.near = 0; this.combo = 0; this.comboT = 0;
@@ -49,7 +49,7 @@ export class Sim {
     if (this.fk) for (let i = 0; i < 24 && this.count(this.fkAt(startS).id) < this.targetCount1(); i++) { const s = this.fkSpan(this.r2()); if (!on || s > startS + 24) this.spawn(s, this.fkAt(startS).id); }
   }
   // the side drive that matters now: the one the player is on, or the nearest
-  pick() { if (this.plain) return; const t = this.t, p = this.p, gap = s => { const d = t.wrap(s - p.s); return Math.min(d, t.len - d); }; this.st = drive(p.road) ? t.roads[p.road] : t.drives.reduce((a, b) => Math.min(gap(b.a), gap(b.b)) < Math.min(gap(a.a), gap(a.b)) ? b : a); }
+  pick() { if (this.plain) return; const t = this.t, p = this.p, gap = s => { const d = t.wrap(s - p.s); return Math.min(d, t.len - d); }; this.st = drive(p.road) ? t.roads[p.road] : t.drives.filter(d => !d.from).reduce((a, b) => Math.min(gap(b.a), gap(b.b)) < Math.min(gap(a.a), gap(a.b)) ? b : a); }
   // the second road nearest to s; the two lie far enough apart that only one ever matters
   fkAt(s) { return this.t.wrap(s) < 2580 ? this.t.upper : this.t.fork; }
   // road frame helpers: the same questions, answered for whichever road a vehicle is on
@@ -72,11 +72,12 @@ export class Sim {
   // called after every move: settles which road a vehicle is on
   choose(o) {
     if (!this.fk) return false; const f = this.fkAt(o.s), was = o.road;
-    if (turning(was)) { const r = this.t.roads[was]; if (r.into(o.s) < r.L) return false; o.x += r.cb; o.road = 0; return true; }
-    if (!was) for (const r of this.turns) { // the lanes on that side turn off
+    if (turning(was)) { const r = this.t.roads[was]; if (r.into(o.s) >= r.L) { o.x += r.cb; o.road = r.from || 0; return true; } }
+    if (!was || drive(was)) for (const r of this.turns) { if ((r.from || 0) !== was) continue; // the lanes on that side turn off
       const d = this.t.wrap(o.s - r.a); if (d > 5) { if (o.at === r.id) o.at = 0; continue; } if (o.at === r.id) continue; o.at = r.id; if (d > 1.5 || (r.side || 1) * o.x < r.over || (drive(r.id) && o !== this.p && o.id % 2)) continue; // half the traffic in that lane takes a side drive
       o.at = 0; o.s += r.skip; o.x -= r.ca; o.road = r.id; if (o === this.p) { this.pick(); this.skipped += r.skip; this.nextHz += r.skip; for (const c of [...this.cars, ...this.hazards]) this.place(c); } else this.place(o); return true;
     }
+    if (turning(was)) return false;
     const open = f.open(o.s, o.w);
     if (o.road) { if (open || !f.has(o.s)) { o.x += f.c(o.s); o.road = 0; o.free = open; } }
     else if (open) o.free = true;
@@ -91,10 +92,12 @@ export class Sim {
   }
   // Stretches kept alive besides the one around the player: where the side drive begins and ends, and the loop as seen from it.
   windows() {
-    const r = this.st, p = this.p, len = this.t.len; if (!r) return []; const o = [], near = s => p.s + this.t.wrap(s - p.s + len / 2) - len / 2;
-    if (drive(p.road)) { const u = r.into(p.s), end = p.s - u + r.L; if (u < 240) o.push({ road: 0, lo: end - (r.b - r.a) - 60, hi: Math.min(end + 60, end - (r.b - r.a) + 130) }); if (end - p.s < AHEAD) o.push({ road: 0, lo: end - 180, hi: p.s + AHEAD, fill: true, far: this.r2() < .6 }); return o; }
-    const a = near(r.a), b = near(r.b), d = a - p.s; if (d > -60 && d < AHEAD) o.push({ road: r.id, lo: a + r.skip, hi: a + r.skip + Math.max(50, AHEAD - d), fill: true, far: true });
-    if (b - p.s > -BEHIND && b - p.s < AHEAD) o.push({ road: r.id, lo: b - 170, hi: b, fill: true }); return o;
+    const p = this.p, t = this.t, len = t.len, o = [], near = s => p.s + t.wrap(s - p.s + len / 2) - len / 2; if (!this.st) return o; const on = drive(p.road);
+    if (on) { const r = this.st, road = r.from || 0, u = r.into(p.s), end = p.s - u + r.L; if (u < 240) o.push({ road, lo: end - (r.b - r.a) - 60, hi: Math.min(end + 60, end - (r.b - r.a) + 130) }); if (end - p.s < AHEAD) o.push({ road, lo: end - 180, hi: p.s + AHEAD, fill: true, far: this.r2() < .6 }); }
+    for (const r of on ? t.drives.filter(d => d.from === p.road) : [this.st]) {
+      const a = near(r.a), b = near(r.b), d = a - p.s; if (d > -60 && d < AHEAD) o.push({ road: r.id, at: 'start', lo: a + r.skip, hi: a + r.skip + Math.max(50, AHEAD - d), fill: true, far: true });
+      if (b - p.s > -BEHIND && b - p.s < AHEAD) o.push({ road: r.id, lo: b - 170, hi: b, fill: true });
+    } return o;
   }
   // 1: around the player, 2: on a stretch kept alive elsewhere, 0: gone. Also puts s on the same lap as the player's.
   place(o) {
@@ -117,7 +120,7 @@ export class Sim {
   limitAt(s) { return drive(this.p.road) || this.t.lanes(s) <= 3 ? 40 : 50; }
   lightState(i) { const u = (this.time + i * 11) % CYCLE; return u < LIGHT.green ? ['green', LIGHT.green - u] : u < LIGHT.green + LIGHT.yellow ? ['yellow', LIGHT.green + LIGHT.yellow - u] : ['red', CYCLE - u]; }
   nextLight(s, road = 0) {
-    if (turning(road)) { const r = this.t.roads[road], u = 14 - r.into(s), i = this.t.lights.findIndex(l => this.t.wrap(l - r.a) < 40); if (r.light && u > 0) return { d: u, i }; for (const l of r.lights || []) if (l.u > r.into(s)) return { d: l.u - r.into(s), i: l.i }; const left = r.L - r.into(s); if (left > 0) { const n = this.nextLight(r.b); return { d: n.d + left, i: n.i }; } } // lights beside the turn are not for it
+    if (turning(road)) { const r = this.t.roads[road], u = 14 - r.into(s), i = this.t.lights.findIndex(l => this.t.wrap(l - r.a) < 40); if (r.light && u > 0) return { d: u, i }; for (const l of r.lights || []) if (l.u > r.into(s)) return { d: l.u - r.into(s), i: l.i }; const left = r.L - r.into(s); if (left > 0) { const n = this.nextLight(r.b, r.from); return { d: n.d + left, i: n.i }; } } // lights beside the turn are not for it
     let d = 1e9, i = -1; this.t.lights.forEach((l, k) => { const e = this.t.wrap(l - s); if (e < d) { d = e; i = k; } }); return { d, i }; }
   targetCount() {
     const perLane = this.law ? Math.min(3, 1.7 + .15 * this.level) : Math.min(5.4, 3 + .55 * this.level);
@@ -386,12 +389,12 @@ export class Sim {
   fillStation() {
     const p = this.p, r = this.st, on = drive(p.road), W = this.windows(), dense = this.dense(this.law ? 1.7 : Math.min(4.4, 2.7 + .4 * this.level)), seen = {};
     const fill = (key, road, lo, hi, far) => {
-      seen[key] = true; let n = 0; for (const c of this.cars) if (fam(c.road) === fam(road) && c.s > lo && c.s < hi) n++; const want = Math.round(dense * (hi - lo) / 100 * (drive(road) ? r.lanes : this.t.lanes(hi)));
+      seen[key] = true; let n = 0; for (const c of this.cars) if (fam(c.road) === fam(road) && c.s > lo && c.s < hi) n++; const want = Math.round(dense * (hi - lo) / 100 * (drive(road) ? this.t.roads[road].lanes : this.t.lanes(hi)));
       if (!this.lit[key]) { for (let i = 0; i < want * 2 && n < want; i++) if (this.spawn(lo + this.r2() * (hi - lo), road, true)) n++; }
       else if (n < want && far !== null) this.spawn(far ? hi - this.r2() * 12 : lo + 3, road, true);
     };
-    for (const w of W) if (w.fill) fill(w.road + (w.road && w.far ? 'start' : 'end') + on, w.road, w.lo, w.hi, w.far);
-    if (on) { if (this.lit[p.road + 'startfalse']) this.lit.on = true; const end = p.s - r.into(p.s) + r.L, open = p.s + AHEAD < end, slow = p.v < this.spec.vmax * .4 && r.into(p.s) > BEHIND; fill('on', p.road, Math.max(end - r.L, p.s - BEHIND), Math.min(end - 6, p.s + AHEAD), slow && (!open || this.r2() < .5) ? false : open ? true : null); }
+    for (const w of W) if (w.fill) fill(w.road + (w.at || 'end') + p.road, w.road, w.lo, w.hi, w.far);
+    if (on) { if (this.lit[p.road + 'start' + (r.from || 0)]) this.lit.on = true; const end = p.s - r.into(p.s) + r.L, open = p.s + AHEAD < end, slow = p.v < this.spec.vmax * .4 && r.into(p.s) > BEHIND; fill('on', p.road, Math.max(end - r.L, p.s - BEHIND), Math.min(end - 6, p.s + AHEAD), slow && (!open || this.r2() < .5) ? false : open ? true : null); }
     this.lit = seen; return on;
   }
   populate() {

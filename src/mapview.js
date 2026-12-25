@@ -3,6 +3,7 @@ import { mallRings } from './mall.js';
 import { PLACES } from './plazas.js';
 import { STATION } from './gubeng.js';
 import { TUGU, SIOLA, BG } from './tugu.js';
+import { INTERNATIO, MERAH } from './kota.js';
 // Draws the same OpenStreetMap data as the 3D city, for the mini map and the full map.
 export function makeMap(track) {
   const m = track.m, poly = (list, from) => { const p = new Path2D(); for (const f of list) { for (let i = from; i + 1 < f.length; i += 2) i === from ? p.moveTo(f[i] / 10, f[i + 1] / 10) : p.lineTo(f[i] / 10, f[i + 1] / 10); p.closePath(); } return p; };
@@ -11,9 +12,9 @@ export function makeMap(track) {
   for (let i = 0; i < m.n; i++) i ? loop.lineTo(m.x[i], m.z[i]) : loop.moveTo(m.x[i], m.z[i]); loop.closePath();
   const twin = new Path2D(), where = p => track.on(p.road, p.s, p.x); for (const sp of [track.fork, track.upper]) for (let s = sp.s0; s <= sp.s1; s += 3) { const q = sp.pose(s); s === sp.s0 ? twin.moveTo(q.x, q.z) : twin.lineTo(q.x, q.z); }
   for (const r of [...track.turns, ...track.drives]) for (let u = 0; u <= r.L; u += 2) { const q = r.pose(r.s0 + u); u ? twin.lineTo(q.x, q.z) : twin.moveTo(q.x, q.z); }
-  const far = track.north.pts, x0 = Math.min(...m.x, ...far.map(p => p[0])), x1 = Math.max(...m.x), z0 = Math.min(...m.z, ...far.map(p => p[1]), TUGU.z - 60), z1 = Math.max(...m.z);
-  const spots = LANDMARKS.map(l => { const q = landmarkPose(track, l), [x, z] = q.at(0, -l.d / 2); return { name: l.name, x, z }; }).concat(PLACES, STATION, TUGU, SIOLA, BG); const rails = new Path2D(); for (const g of m.rails || []) g.forEach((p, i) => i ? rails.lineTo(...p) : rails.moveTo(...p));
-  const names = m.sec.map(([i, name], k) => { const e = m.sec[k + 1]?.[0] ?? m.n, q = track.pose((i + e) / 2 * track.ds); return { name, x: q.x, z: q.z, n: e - i }; }).concat(track.north.names.map(([u, name], k, a) => { const v = a[k + 1]?.[0] ?? track.north.L, q = track.north.pose(track.north.s0 + (u + v) / 2); return { name, x: q.x, z: q.z, n: (v - u) / track.ds, side: name === 'Jl. Bubutan' ? -1 : 1 }; })).sort((a, b) => b.n - a.n);
+  const north = [track.north, track.kota], far = north.flatMap(r => r.pts), x0 = Math.min(...m.x, ...far.map(p => p[0])), x1 = Math.max(...m.x), z0 = Math.min(...m.z, ...far.map(p => p[1]), TUGU.z - 60), z1 = Math.max(...m.z);
+  const spots = LANDMARKS.map(l => { const q = landmarkPose(track, l), [x, z] = q.at(0, -l.d / 2); return { name: l.name, x, z }; }).concat(PLACES, STATION, TUGU, SIOLA, BG, INTERNATIO, MERAH); const rails = new Path2D(); for (const g of m.rails || []) g.forEach((p, i) => i ? rails.lineTo(...p) : rails.moveTo(...p));
+  const names = m.sec.map(([i, name], k) => { const e = m.sec[k + 1]?.[0] ?? m.n, q = track.pose((i + e) / 2 * track.ds); return { name, x: q.x, z: q.z, n: e - i }; }).concat(north.flatMap(r => r.names.map(([u, name], k, a) => { const v = a[k + 1]?.[0] ?? r.L, q = r.pose(r.s0 + (u + v) / 2); return { name, r, x: q.x, z: q.z, n: (v - u) / track.ds, side: /Bubutan|Indrapura|Kebon/.test(name) ? -1 : 1 }; }).filter(o => o.r.id === 6 || !/Bubutan|Pahlawan|Merah/.test(o.name)))).sort((a, b) => b.n - a.n);
   // everything that never moves; `k` is pixels per metre
   function base(g, k) {
     g.lineJoin = g.lineCap = 'round'; g.fillStyle = '#a9cb8b'; g.fill(parks); g.fillStyle = '#8dbbc9'; g.fill(water); g.fillStyle = '#d8d1bf'; g.fill(houses); g.fillStyle = '#cbbfd3'; g.fill(mall);
@@ -41,7 +42,7 @@ export function makeMap(track) {
     g.setTransform(d, 0, 0, d, 0, 0); g.fillStyle = '#ece8dc'; g.fillRect(0, 0, view.w, view.h); g.setTransform(d * k, 0, 0, d * k, d * X(0), d * Y(0)); base(g, k);
     g.setTransform(d, 0, 0, d, 0, 0); g.lineCap = 'round';
     for (let s = 60; s < track.len; s += Math.max(90, 75 / k)) { const q = track.pose(s), r = 3.2; g.save(); g.translate(X(q.x), Y(q.z)); g.rotate(heading(q)); g.strokeStyle = '#fff'; g.lineWidth = 1.6; g.beginPath(); g.moveTo(-r, r * .6); g.lineTo(0, -r * .6); g.lineTo(r, r * .6); g.stroke(); g.restore(); }
-    for (const q of [...track.lights.map(s => track.pose(s)), ...track.north.lights.map(l => track.north.pose(track.north.s0 + l.u))]) { g.beginPath(); g.arc(X(q.x), Y(q.z), 4.2, 0, 7); g.fillStyle = '#14211c'; g.fill(); g.beginPath(); g.arc(X(q.x), Y(q.z), 2, 0, 7); g.fillStyle = '#35e07a'; g.fill(); }
+    for (const q of [...track.lights.map(s => track.pose(s)), ...north.flatMap(r => r.lights.map(l => r.pose(r.s0 + l.u)))]) { g.beginPath(); g.arc(X(q.x), Y(q.z), 4.2, 0, 7); g.fillStyle = '#14211c'; g.fill(); g.beginPath(); g.arc(X(q.x), Y(q.z), 2, 0, 7); g.fillStyle = '#35e07a'; g.fill(); }
     for (const s of spots) diamond(g, X(s.x), Y(s.z), 7);
     // labels: skip any that would collide; zooming in reveals them
     const used = [], q = where(p), me = [X(q.x), Y(q.z)]; used.push([me[0] - 13, me[1] - 13, 26, 26]);

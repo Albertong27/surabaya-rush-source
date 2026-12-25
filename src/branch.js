@@ -19,6 +19,23 @@ export function makeNorth(track) {
     sight(s) { const u = into(s); return u < 150 ? 'BG Junction on the left' : u > t1 - 230 && u < t1 - 12 ? 'Tugu Pahlawan ahead' : u >= t1 - 12 && u < t2 - 10 ? 'Tugu Pahlawan on the left' : u > L - 150 ? 'Siola on the left' : ''; },
   };
 }
+// The drive to Kota Lama leaves the drive to Tugu Pahlawan, straight on at Jl. Tembaan: Jl. Kebon Rojo, Jl. Indrapura, Jl. Rajawali,
+// past Gedung Internatio and Jembatan Merah, down Jl. Veteran and back onto Jl. Pahlawan behind the monument.
+const KOTA = [[-564, -1941], [-561.5, -1953], [-556.1, -1975.3], [-543.2, -2040.5], [-538.2, -2063.8], [-531.6, -2093.4], [-529.4, -2112.9], [-529.6, -2134.2], [-531, -2153.9], [-541.3, -2209.5], [-554, -2278], [-560, -2296], [-571.7, -2310], [-588, -2316], [-604.4, -2315.4], [-629.4, -2313.4], [-648.7, -2314.5], [-679.1, -2320.5], [-705.2, -2325.4], [-728.4, -2331.6], [-761, -2341], [-781.6, -2347.9], [-795, -2355], [-819, -2375.6], [-844.8, -2400.2], [-862.9, -2419], [-952.5, -2498.9], [-1044.8, -2579.3], [-1060, -2594], [-1088.1, -2628.6], [-1118.2, -2665], [-1127.9, -2679.3], [-1141.7, -2702.4], [-1156.1, -2733.7], [-1166.8, -2763.5], [-1174.6, -2788.8], [-1194.8, -2887.5], [-1216.8, -2993.6], [-1229.5, -3103.5], [-1234, -3152.8], [-1235.5, -3186.8], [-1237.3, -3236], [-1240, -3275], [-1241, -3294], [-1238, -3310], [-1228, -3321.5], [-1213, -3325], [-1192, -3321], [-1123.2, -3304.7], [-1055.8, -3288.8], [-999.8, -3276.2], [-953.9, -3262.5], [-889.4, -3240.3], [-814.3, -3211.8], [-744.7, -3186.5], [-699.7, -3168.5], [-653.6, -3150.4], [-626, -3140.3], [-545.2, -3111.6], [-508.1, -3100], [-481, -3092.8], [-465, -3088.5], [-452.5, -3082], [-445.5, -3071], [-444.6, -3058], [-449, -3041], [-455.5, -3027.5], [-470.2, -2981.6], [-486.7, -2936.9], [-498, -2903.4], [-504.4, -2880], [-506, -2858], [-505.8, -2820.3], [-502.2, -2793.7], [-493.4, -2732.2], [-485.2, -2676], [-478.9, -2639.7], [-471.7, -2598.1], [-451.2, -2495.9], [-438.6, -2433.1], [-429.9, -2387.7], [-422.2, -2347.6], [-413.4, -2294.5], [-404.7, -2239.5], [-398.7, -2191.3], [-386.1, -2107.9], [-376.8, -2050], [-372.6, -2014], [-371.4, -1975], [-372.6, -1940], [-375.6, -1913]];
+export function makeKota(track) {
+  const N = track.north, nu = (x, z) => N.s0 + N.uAt(x, z), A = N.s0 + N.lights[0].u + 7, B = nu(-379.6, -1882), d = makeDrive(track, { A, B, way: KOTA, ca: 0, cb: 0, base: N }), { uAt, L, into } = d;
+  const kebon = uAt(-565, -2303), indra = uAt(-670, -2319), raja = uAt(-1230, -3320), jem = uAt(-455, -3078), vet = uAt(-506, -2862), pah = uAt(-418, -2322), l1 = uAt(-426.5, -2370), l2 = uAt(-373.4, -1935), within = (u, x1, z1, x2, z2) => u > uAt(x1, z1) && u < uAt(x2, z2);
+  return {
+    ...d, id: 7, from: 6, side: -1, over: .3, hw: 4.9, lanes: 3, name: 'Jl. Bubutan', left: 'Kota Lama', right: 'Jl. Tembaan', laneX: N.laneX,
+    crossings: [uAt(-649, -2314), uAt(-560, -3117), uAt(-452, -3042), l1 + 5],
+    lights: [{ u: l1, i: 23 }, { u: l2, i: 26 }],
+    names: [[60, 'Jl. Bubutan'], [kebon + 25, 'Jl. Kebon Rojo'], [indra + 40, 'Jl. Indrapura'], [raja + 40, 'Jl. Rajawali'], [jem + 30, 'Jl. Jembatan Merah'], [vet + 30, 'Jl. Veteran'], [pah + 40, 'Jl. Pahlawan']], bridge: jem,
+    street(s) { const u = into(s); return u < kebon ? 'Jl. Bubutan' : u < indra ? 'Jl. Kebon Rojo' : u < raja ? 'Jl. Indrapura' : u < jem ? 'Jl. Rajawali' : u < vet ? 'Jl. Jembatan Merah' : u < pah ? 'Jl. Veteran' : 'Jl. Pahlawan'; },
+    sight(s) {
+      const u = into(s), t = [[-560, -1950, -529.6, -2134, 'Tugu Pahlawan on the right'], [-690, -3165, -610, -3135, 'De Javasche Bank, one street to the left'], [-610, -3135, -550, -3113, 'Gedung Internatio on the left'], [-550, -3113, -500, -3097, 'Gedung Cerutu on the right'], [-500, -3097, -450, -3050, 'Jembatan Merah ahead'], [-450, -3050, -462, -3006, 'Gedung Singa on the right'], [-462, -3006, -498, -2903, 'Kalimas river on the left'], [-404, -2235, -374, -2026, 'Tugu Pahlawan on the right']].find(q => within(u, q[0], q[1], q[2], q[3])); return t ? t[4] : '';
+    },
+  };
+}
 export function makeStation(track) {
   const d = makeDrive(track, { A, B, way: WAY, ca: -1.4, cb: (track.laneX(B, 0) + track.laneX(B, 1)) / 2 }), { uAt, into } = d;
   const north = uAt(1062, 172), turn = uAt(1094.6, -167.3), south = uAt(1098.7, -6.5), end = uAt(1050, 197);
@@ -32,17 +49,17 @@ export function makeStation(track) {
     laneX: i => i < 1 ? -1.9 : 1.9,
   };
 }
-// a side drive: leaves the loop at s = A and joins it again at s = B, with s counting up to B
-function makeDrive(track, { A, B, way: WAY, ca, cb }) {
-  const P0 = track.pose(A, ca), P1 = track.pose(B, cb), back = (q, d) => [q.x + q.fx * d, q.z + q.fz * d];
+// a side drive: leaves the loop (or `base`, another drive) at s = A and joins it again at s = B, with s counting up to B
+function makeDrive(track, { A, B, way: WAY, ca, cb, base = track }) {
+  const P0 = base.pose(A, ca), P1 = base.pose(B, cb), back = (q, d) => [q.x + q.fx * d, q.z + q.fz * d];
   const C = [back(P0, -6), [P0.x, P0.z], ...WAY, [P1.x, P1.z], back(P1, 6)], raw = [];
   for (let i = 1; i < C.length - 2; i++) { const [a, b, c, d] = [C[i - 1], C[i], C[i + 1], C[i + 2]], n = Math.ceil(Math.hypot(c[0] - b[0], c[1] - b[1]) * 4); for (let k = 0; k < n; k++) { const t = k / n; raw.push([0, 1].map(e => .5 * (2 * b[e] + (c[e] - a[e]) * t + (2 * a[e] - 5 * b[e] + 4 * c[e] - d[e]) * t * t + (3 * b[e] - a[e] - 3 * c[e] + d[e]) * t * t * t))); } } raw.push(C.at(-2));
   const even = p => { const q = [0]; for (let i = 1; i < p.length; i++) q[i] = q[i - 1] + Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]); const L = q.at(-1), n = Math.round(L), o = []; for (let i = 0, j = 0; i <= n; i++) { const w = L * i / n; while (j < p.length - 2 && q[j + 1] < w) j++; const f = (w - q[j]) / (q[j + 1] - q[j] || 1); o.push([p[j][0] + (p[j + 1][0] - p[j][0]) * f, p[j][1] + (p[j + 1][1] - p[j][1]) * f]); } return { o, L, n }; };
   let { o: pts } = even(raw); for (let r = 0; r < 14; r++) pts = pts.map((p, i) => i < 1 || i >= pts.length - 1 ? p : [0, 1].map(e => (pts[i - 1][e] + 2 * p[e] + pts[i + 1][e]) / 4)); // round off the corners
   const g = even(pts), { L, n } = g; pts = g.o;
   const h = pts.map((_, i) => { const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n, i + 1)]; return Math.atan2(b[1] - a[1], b[0] - a[0]); }), K = h.map((_, i) => { const a = Math.max(0, i - 3), b = Math.min(n, i + 3), v = h[b] - h[a]; return Math.atan2(Math.sin(v), Math.cos(v)) / ((b - a) * L / n); });
-  const s0 = B - L, into = s => track.wrap(s - s0 + track.len / 2) - track.len / 2, X = pts.map(p => p[0]), Z = pts.map(p => p[1]), at = (a, u) => { const f = Math.max(0, Math.min(n - 1e-6, u / L * n)), i = Math.floor(f); return a[i] + (a[i + 1] - a[i]) * (f - i); };
-  const centre = u => u < 0 ? track.pose(A + u, ca) : u > L ? track.pose(B + u - L, cb) : { x: at(X, u), z: at(Z, u) };
+  const s0 = B - L, before = Math.min(track.len / 2, (track.len - L) / 2), into = s => track.wrap(s - s0 + before) - before, X = pts.map(p => p[0]), Z = pts.map(p => p[1]), at = (a, u) => { const f = Math.max(0, Math.min(n - 1e-6, u / L * n)), i = Math.floor(f); return a[i] + (a[i + 1] - a[i]) * (f - i); };
+  const centre = u => u < 0 ? base.pose(A + u, ca) : u > L ? base.pose(B + u - L, cb) : { x: at(X, u), z: at(Z, u) };
   const uAt = (x, z) => { let m = 1e9, k = 0; pts.forEach((p, i) => { const d = Math.hypot(p[0] - x, p[1] - z); if (d < m) { m = d; k = i; } }); return k * L / n; };
   return {
     a: A, b: B, ca, cb, L, s0, into, uAt, pts,

@@ -6,6 +6,7 @@ import { buildPlazas } from './plazas.js';
 import { flyover } from './flyover.js';
 import { makeGubeng } from './gubeng.js';
 import { makeTugu } from './tugu.js';
+import { makeKotaLama } from './kota.js';
 import { makeSplit } from './split.js';
 import { makeJunction, choices } from './junction.js';
 const rng = seed => () => (seed = seed * 16807 % 2147483647) / 2147483647;
@@ -71,7 +72,7 @@ export function buildWorld(scene, track) {
     }
   };
   // ground, parks, rivers, side streets
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(5000, 5000).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0xb8b7a0 })); ground.position.y = -.24; scene.add(ground);
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(9000, 9000).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0xb8b7a0 })); ground.position.y = -.24; scene.add(ground);
   const land = new Builder();
   for (const p of m.parks) flatPoly(land, p, -.19, 0x7fa95c);
   for (const p of m.water) flatPoly(land, p, -.16, 0x6f9296);
@@ -86,7 +87,7 @@ export function buildWorld(scene, track) {
     }
   }
   // the loop itself
-  const split = makeSplit(track), junction = makeJunction(track), fly = flyover(track), gub = makeGubeng(track), tug = makeTugu(track), open = (s, pad) => gub.open(s, pad) || tug.open(s, pad), covers = (x, z, pad) => gub.covers(x, z, pad) || tug.covers(x, z, pad);
+  const split = makeSplit(track), junction = makeJunction(track), fly = flyover(track), gub = makeGubeng(track), tug = makeTugu(track), kot = makeKotaLama(track), open = (s, pad) => gub.open(s, pad) || tug.open(s, pad), covers = (x, z, pad) => gub.covers(x, z, pad) || tug.covers(x, z, pad);
   const R = rng(99), at = (i, x, y) => { const k = (i + m.n) % m.n, s = k * track.ds, p = track.pose(s, x); return [p.x, y, p.z]; };
   const SEG = 55;
   for (let c0 = 0; c0 < m.n; c0 += SEG) {
@@ -130,7 +131,7 @@ export function buildWorld(scene, track) {
     }
     add(road, roadM, true); add(walk, walkM, true); add(furn, plain); add(bulbs, bulbM); add(marks, markM); const n0 = chunks.length; add(pool, poolM, true); if (chunks.length > n0) { pools.push(chunks.at(-1)); chunks.at(-1).renderOrder = 2; }
   }
-  split.build(add, { plain, roadM, walkM, markM, bulbM }); junction.build(add, { plain, roadM, walkM, markM }); fly.build(add, { plain, roadM, markM, bulbM }); gub.build(add, { plain, roadM, walkM, markM, bulbM, wallM, sign: signMesh, scene, chunks }); tug.build(add, { plain, roadM, walkM, markM, bulbM, wallM, glassM, sign: signMesh, scene, chunks });
+  split.build(add, { plain, roadM, walkM, markM, bulbM }); junction.build(add, { plain, roadM, walkM, markM }); fly.build(add, { plain, roadM, markM, bulbM }); gub.build(add, { plain, roadM, walkM, markM, bulbM, wallM, sign: signMesh, scene, chunks }); for (const d of [tug, kot]) d.build(add, { plain, roadM, walkM, markM, bulbM, wallM, glassM, sign: signMesh, scene, chunks });
   // zebra crossings
   { const b = new Builder(); for (const s of track.crossings) { const L = Math.floor(track.hw(s) * 2 / 1.1); for (let k = 0; k < L; k++) { const x = -track.hw(s) + .55 + k * 1.1, P = (e, u) => { const q = track.pose(s + e, x + u); return [q.x, .014, q.z]; }; b.quad(P(-1.7, -.28), P(-1.7, .28), P(1.7, .28), P(1.7, -.28), 0xf1efe6); } } add(b, markM); }
   // straight-ahead arrows before the traffic lights, and corner bollards
@@ -153,7 +154,7 @@ export function buildWorld(scene, track) {
       F(P(-.45 * d, 1.1, .14), P(-.05 * d, 1.1, .14), P(.5 * d, 1.75, .14), P(.1 * d, 1.75, .14)); F(P(.1 * d, 1.75, .14), P(.5 * d, 1.75, .14), P(-.05 * d, 2.4, .14), P(-.45 * d, 2.4, .14));
     } add(b, plain); }
   // awnings, hanging signs, air conditioners and a cornice on fronts that face the road
-  const streetPts = []; for (let i = 0; i < m.n; i += 3) streetPts.push([m.x[i], m.z[i], m.hw[i]]); for (let u = 0; u < track.north.L; u += 4) { const q = track.north.pose(track.north.s0 + u); streetPts.push([q.x, q.z, track.north.hw]); }
+  const streetPts = []; for (let i = 0; i < m.n; i += 3) streetPts.push([m.x[i], m.z[i], m.hw[i]]); for (const r of [track.north, track.kota]) for (let u = 0; u < r.L; u += 4) { const q = r.pose(r.s0 + u); streetPts.push([q.x, q.z, r.hw]); }
   const dress = (B, a, b, l, H, g, r) => {
     const tx = (a[0] - b[0]) / l, tz = (a[1] - b[1]) / l, nx = -tz, nz = tx, mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2; let d = 1e9, k; for (const v of streetPts) { const q = (v[0] - mx) ** 2 + (v[1] - mz) ** 2; if (q < d) { d = q; k = v; } }
     d = Math.sqrt(d); const gap = d - k[2]; if (gap < 2.2 || gap > 16 || ((k[0] - mx) * nx + (k[1] - mz) * nz) / d < .55) return;
@@ -185,7 +186,7 @@ export function buildWorld(scene, track) {
   }
   for (const c of cells.values()) { add(c.plain, plain); add(c.wall, wallM, true); add(c.glass, glassM, true); add(c.shop, shopM, true); }
   // green street-name signs over the road
-  const N = track.north; for (const [q, w, name] of [...m.sec.map(([i, name]) => [track.pose(i * track.ds + 34), track.hw(i * track.ds + 34), name]), ...N.names.map(([u, name]) => [N.pose(N.s0 + u), N.hw, name])]) {
+  for (const [q, w, name] of [...m.sec.map(([i, name]) => [track.pose(i * track.ds + 34), track.hw(i * track.ds + 34), name]), ...[track.north, track.kota].flatMap(N => N.names.map(([u, name]) => [N.pose(N.s0 + u), N.hw, name]))]) {
     const h = w + .5, b = new Builder();
     for (const k of [-1, 1]) b.box(.22, 6.9, .22, k * h, 0, 0, 0x7d8784); b.box(h * 2, .2, .2, 0, 6.7, 0, 0x7d8784);
     const g = new THREE.Group(); g.add(new THREE.Mesh(b.geometry(), plain));
