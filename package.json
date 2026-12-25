@@ -1,0 +1,1 @@
+{"name":"surabaya-rush","private":true,"type":"module","scripts":{"map":"node tools/build-map.cjs","build":"node tools/build.mjs","sim":"sh tools/sim-all.sh"},"dependencies":{"esbuild":"^0.28.2","three":"^0.188.0"}}

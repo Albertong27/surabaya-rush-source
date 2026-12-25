@@ -1,0 +1,4 @@
+[out:json][timeout:90];
+(way["highway"~"^(trunk|primary|secondary|tertiary|trunk_link|primary_link|secondary_link|tertiary_link|residential|unclassified)$"](-7.282,112.728,-7.242,112.760);
+nwr["name"~"Majapahit|Tunjungan Plaza|Monumen Kapal Selam|Monkasel|Tugu Pahlawan|Grahadi|Balai Pemuda|Stasiun Surabaya Gubeng|Stasiun Gubeng|Delta Plaza|Plaza Surabaya|Bambu Runcing|Balai Kota",i](-7.282,112.728,-7.242,112.760););
+out tags geom;

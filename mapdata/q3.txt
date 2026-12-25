@@ -1,0 +1,5 @@
+[out:json][timeout:120];
+(way["building"](-7.2750,112.7315,-7.2540,112.7530);relation["building"](-7.2750,112.7315,-7.2540,112.7530);
+way["waterway"="riverbank"](-7.2750,112.7315,-7.2540,112.7530);nwr["natural"="water"](-7.2750,112.7315,-7.2540,112.7530);way["waterway"="river"](-7.2750,112.7315,-7.2540,112.7530);
+way["leisure"~"park|garden"](-7.2750,112.7315,-7.2540,112.7530););
+out tags geom;

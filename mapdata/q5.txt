@@ -1,0 +1,7 @@
+[out:json][timeout:50];
+(nwr["name"~"Plaza Surabaya|Delta Plaza|Grand City|Convex|Kapal Selam|Galaxy|Carrefour",i](-7.272,112.738,-7.253,112.756);
+nwr["shop"~"mall|department_store|supermarket"](-7.272,112.738,-7.253,112.756);
+way["building"](around:170,-7.2654,112.7492);
+way["building"](around:230,-7.2615,112.7505);
+relation["building"](around:300,-7.2635,112.7500););
+out body geom;

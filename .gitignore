@@ -1,0 +1,4 @@
+node_modules/
+.claude/
+offline-proof.png
+tools/.*.mjs
