@@ -216,10 +216,26 @@ export class Sim {
     if (c.road !== road0) return; const all = this.withMe, now = this.spot(c), P = (s, x) => this.t.on(c.road, s, x); let worst = null;
     const hit = (q, ahead) => { for (const o of all) { if (o === c) continue; const b = this.spot(o), R = (c.l + o.l) / 2 + 1; if (Math.abs(b.x - q.x) > R || Math.abs(b.z - q.z) > R || (ahead && (b.x - was.x) * was.fx + (b.z - was.z) * was.fz < 0)) continue; const d = cut(q, c, b, o); if (d > .01 && d > cut(was, c, b, o) + 1e-5) return o; } return null; };
     if (!(worst = hit(now))) { c.held = 0; return; }
-    if (c.x !== x0 && !hit(P(c.s, x0), true)) { c.x = x0; c.vx = 0; c.held = 0; return; }
+    if (c.push > 0 && worst !== this.p && !(worst.push > 0)) { worst.dir = c.dir; worst.speed = c.speed * .8; worst.push = .35; worst.sig = 0; worst.turn = 0; } // hand the shove on
+    if (c.x !== x0 && !hit(P(c.s, x0), true)) {
+      c.x = x0; c.vx = 0; const end = q => Math.abs(x0) + c.w / 2 - this.edge({ road: c.road, free: true, s: q, w: c.w });
+      if (c.free && !c.turn && end(c.s + 14) > 0) { // two roads close up into one and somebody is alongside: drop back and slot in behind
+        const out = end(c.s) > 0; if (out) c.held = (c.held || 0) + dt;
+        if (out && c.held > 1.5) { c.v = Math.min(c.v, 2.5); return; } // the neighbour may be waiting for this one: creep on until there is room
+        c.v = Math.min(c.v, Math.max(1.5, c.v - 9 * dt)); if (out) { c.s = s0; return; }
+      }
+      c.held = 0; return;
+    }
     if (!(worst = hit(now, true))) { c.held = 0; return; } // only what is in front can stop a vehicle
     if ((c.held = (c.held || 0) + dt) > 4 && (this.zip(worst, c) || c.id - worst.id) < 0) return; // two that wait for each other: the one in front goes
     if (hit(P(s0, c.x))) { c.x = x0; c.vx = 0; } c.s = s0; c.v = Math.min(c.v, Math.max(0, worst.v * .8));
+  }
+  // The player hit c: shove it to the side that has room, heavy ones slower. In a packed crowd it pushes its neighbours along.
+  shove(c, dx) {
+    if (c.push > 0) return; const p = this.p, h = this.hw(c) - c.w / 2 - .1, need = d => (c.w + p.w) / 2 + .3 - d * dx, fits = d => Math.abs(c.x + d * need(d)) <= h || c.x * d < 0;
+    const free = d => fits(d) && !this.cars.some(o => o !== c && Math.abs(this.ds(o, c)) < (o.l + c.l) / 2 + .3 && this.dx(o, c) * d > 0 && Math.abs(this.dx(o, c)) < (o.w + c.w) / 2 + need(d));
+    const a = dx < 0 || (!dx && c.x < 0) ? -1 : 1, d = free(a) ? a : free(-a) ? -a : fits(a) ? a : -a;
+    c.dir = d; c.speed = clamp(2.4 * Math.sqrt(this.spec.mass / c.mass), 1.5, 4); c.push = clamp(need(d) / c.speed, .1, 1.8); c.sig = 0; c.turn = 0;
   }
   traffic(dt) {
     const t = this.t, p = this.p, all = this.cars;
@@ -275,7 +291,11 @@ export class Sim {
       const h = this.hw(c) - c.w / 2 - .25;
       const tx = c.turn ? this.fkAt(c.s).c(c.s) + this.fkAt(c.s).laneX(c.turn - 1) : clamp(clamp(this.laneX(c, c.lane) + (K ? clamp(c.off, -.6, .6) : c.off), dodgeL, Math.max(dodgeL, dodgeR)), -h, h), lat = c.type === 'moto' ? 1.9 : 1.35;
       const want = clamp((tx - c.x) * 1.6, -lat, lat) * clamp(c.v / 2, K && K[2] < 60 && Math.abs(tx - c.x) > .3 ? .3 : 0, 1); // near a join even a waiting vehicle edges over
-      c.vx += (want - c.vx) * Math.min(1, 6 * dt); c.x += c.vx * dt;
+      if (c.push > 0) { // shoved by the player: slide aside, then carry on in the lane it ends up in
+        c.push -= dt; c.vx += (c.dir * c.speed - c.vx) * Math.min(1, 14 * dt); c.sig = 0; c.think = 3;
+        c.lane = clamp(Math.floor((c.x / this.hw(c) + 1) / 2 * L), 0, L - 1); c.off = clamp(c.x - this.laneX(c, c.lane), -.9, .9);
+      } else c.vx += (want - c.vx) * Math.min(1, 6 * dt);
+      c.x += c.vx * dt;
       if (c.free && this.sd(c) * c.x > h) c.x = this.sd(c) * Math.min(Math.abs(c.x), this.edge(c) - c.w / 2 - .25);
       else if (Math.abs(c.x) > h) c.x = Math.sign(c.x) * h;
       if (this.fk) this.guard(c, was, s0, x0, road0, dt);
@@ -294,16 +314,17 @@ export class Sim {
     const p = this.p;
     for (const c of this.cars) {
       const ds = this.ds(c, p), dx = this.dx(c, p);
-      const os = (c.l + p.l) / 2 * .95 - Math.abs(ds), ox = (c.w + p.w) / 2 * .92 - Math.abs(dx);
+      const os = (c.l + p.l) / 2 * (this.fk ? 1 : .95) - Math.abs(ds), ox = (c.w + p.w) / 2 * .92 - Math.abs(dx);
       if (os > 0 && ox > 0) {
         const rel = p.v - c.v, front = ox > .28 && ds > 0 && os < Math.max(.9, rel * .12 + .5);
         const behind = ds < 0 && os < 1.2 && ox > .28;
         let dmg = 0;
         if (behind && (c.road || p.road)) { c.s -= os / this.m(c); c.v = Math.min(c.v, p.v * .8); }
+        else if (behind && this.fk) { c.s -= os; c.v = Math.min(c.v, p.v * .8); }
         else if (behind) { c.s = p.s - (c.l + p.l) / 2 * .95; c.v = Math.min(c.v, p.v * .8); }
         else if (front) {
-          p.s = c.road || p.road ? p.s - (os + .02) / this.m(p) : c.s - (c.l + p.l) / 2 * .95 - .02; dmg = (.35 + Math.max(0, rel) / 11) * c.mass;
-          const m = p.w > 2 ? .6 : .25; p.v = Math.max(0, Math.min(p.v, c.v * .7 + p.v * m)); c.v += Math.max(0, rel) * .5 * Math.min(1.5, this.spec.mass / c.mass);
+          p.s = this.fk || c.road || p.road ? p.s - (os + .02) / this.m(p) : c.s - (c.l + p.l) / 2 * .95 - .02; dmg = (.35 + Math.max(0, rel) / 11) * c.mass;
+          const m = p.w > 2 ? .6 : .25; p.v = Math.max(0, Math.min(p.v, c.v * .7 + p.v * m)); c.v += Math.max(0, rel) * .5 * Math.min(1.5, this.spec.mass / c.mass); if (this.fk) this.shove(c, dx);
         } else {
           // where the two roads close up into one, neighbours make room: being squeezed is not a crash
           if (this.fk && (p.free || c.free) && this.t.wrap(p.s) > this.fkAt(p.s).s1 - 120) { c.x += (Math.sign(dx) || 1) * Math.min(ox, 3 * dt); if (ds < 0) c.v = Math.max(0, c.v - 8 * dt); continue; }
