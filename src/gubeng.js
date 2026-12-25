@@ -3,7 +3,7 @@ import DATA from './gubeng.json';
 // Stasiun Gubeng and the street in front of it. Lines, tracks, platforms and outlines are from OpenStreetMap; the front is
 // simplified from Street View (long white hall, tiled roof, dark doors, big trees). Heights are estimates and the train livery is invented.
 export const STATION = { name: 'Stasiun Gubeng', x: 1103, z: 110 };
-export const addDistrict = m => { const gone = new Set(DATA.drop); m.bld = m.bld.filter((_, i) => !gone.has(i)).concat(DATA.bld); m.streets = m.streets.concat(DATA.streets); m.rails = DATA.rails; return m; };
+export const addDistrict = (m, more = []) => { const gone = new Set([...DATA.drop, ...more]); m.bld = m.bld.filter((_, i) => !gone.has(i)).concat(DATA.bld); m.streets = m.streets.concat(DATA.streets); m.rails = DATA.rails; return m; };
 export function makeGubeng(track) {
   const r = track.station, H = r.hw, m = track.m, n = Math.round(r.L), mod = (x, z, pad) => r.far(x, z) < H + pad;
   const loopEdge = (x, z) => { let d = 99; for (let s = 2150; s < 2330; s += 1.5) { const q = track.pose(s); d = Math.min(d, Math.hypot(q.x - x, q.z - z) - track.hw(s)); } return d; };

@@ -10,9 +10,10 @@ import { Sound } from './sound.js';
 import { makeMap } from './mapview.js';
 import { choices } from './junction.js';
 import { PLACES } from './plazas.js';
-import { STATION, addDistrict } from './gubeng.js';
+import { addDistrict } from './gubeng.js';
+import { addNorth, tuguDrop } from './tugu.js';
 
-const $ = s => document.querySelector(s), track = makeTrack(addDistrict(map));
+const $ = s => document.querySelector(s), track = makeTrack(addNorth(addDistrict(map, tuguDrop)));
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('sbyrush.' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('sbyrush.' + k, JSON.stringify(v)); } catch {} } };
 const renderer = new THREE.WebGLRenderer({ canvas: $('#view'), antialias: true, powerPreference: 'high-performance' });
 const HAZE = 0xdfe6dc, scene = new THREE.Scene(); scene.background = new THREE.Color(HAZE); scene.fog = new THREE.Fog(HAZE, 90, 290);
@@ -64,14 +65,14 @@ function syncHazards(dt) {
 }
 // traffic lights, only shown in law mode
 const lampGeo = new THREE.CircleGeometry(.2, 14), LAMP = { red: 0xff3324, yellow: 0xffb420, green: 0x35e07a };
-const signals = track.lights.map((s, i) => {
-  const g = new THREE.Group(), h = track.hw(s + 8), q = track.pose(s + 8), b = new Builder(), lamps = {};
+const signals = [...track.lights.map((s, i) => ({ s, i, road: 0 })), ...track.north.lights.map(l => ({ s: track.north.s0 + l.u, i: l.i, road: 6 }))].map(({ s, i, road }) => {
+  const wide = road ? track.roads[road].hw : track.hw(s), g = new THREE.Group(), h = road ? wide : track.hw(s + 8), q = track.on(road, s + 8, 0), b = new Builder(), lamps = {};
   b.box(.2, 6.6, .2, -h - .5, 0, 0, 0x4e5a58).box(h + .9, .16, .16, -h / 2 - .1, 6.3, 0, 0x4e5a58);
   const heads = [[-h - .5, 2.6], [.2, 4.9]]; for (const [x, y] of heads) b.box(.66, 1.75, .3, x, y, .12, 0x1a1d1f);
   g.add(new THREE.Mesh(b.geometry(), world.plain)); ['red', 'yellow', 'green'].forEach((c, k) => { lamps[c] = heads.map(([x, y]) => { const o = new THREE.Mesh(lampGeo, new THREE.MeshBasicMaterial({ color: LAMP[c] })); o.position.set(x, y + 1.42 - k * .53, .29); g.add(o); return o; }); });
-  g.position.set(q.x, 0, q.z); g.rotation.y = Math.atan2(-q.fx, -q.fz); const l = new Builder(), H = track.hw(s) - .3, P = (e, x) => { const p = track.pose(s + e, x); return [p.x, .016, p.z]; }; l.quad(P(0, -H), P(0, H), P(.45, H), P(.45, -H), 0xffffff); const line = new THREE.Mesh(l.geometry(), world.markM); scene.add(g, line); return { g, line, lamps, i, s };
+  g.position.set(q.x, 0, q.z); g.rotation.y = Math.atan2(-q.fx, -q.fz); const l = new Builder(), H = wide - .3, P = (e, x) => { const p = track.on(road, s + e, x); return [p.x, .016, p.z]; }; l.quad(P(0, -H), P(0, H), P(.45, H), P(.45, -H), 0xffffff); const line = new THREE.Mesh(l.geometry(), world.markM); scene.add(g, line); return { g, line, lamps, i, s, road };
 });
-function syncSignals() { for (const l of signals) { const d = track.wrap(l.s - sim.p.s + 40); l.g.visible = l.line.visible = sim.law && d < 300; if (l.g.visible) { const c = sim.lightState(l.i)[0]; for (const k in l.lamps) for (const o of l.lamps[k]) o.material.color.set(LAMP[k]).multiplyScalar(k === c ? 1 : .13); } } }
+function syncSignals() { const me = track.on(sim.p.road, sim.p.s, sim.p.x); for (const l of signals) { const d = (l.road >= 5 ? l.road : 0) === (sim.p.road >= 5 ? sim.p.road : 0) ? track.wrap(l.s - sim.p.s + 40) : Math.hypot(l.g.position.x - me.x, l.g.position.z - me.z) + 100; l.g.visible = l.line.visible = sim.law && d < 300; if (l.g.visible) { const c = sim.lightState(l.i)[0]; for (const k in l.lamps) for (const o of l.lamps[k]) o.material.color.set(LAMP[k]).multiplyScalar(k === c ? 1 : .13); } } }
 // crash debris
 const bits = Array.from({ length: 16 }, () => { const o = new THREE.Mesh(new THREE.BoxGeometry(.16, .16, .16), new THREE.MeshBasicMaterial({ color: 0xffc928 })); o.visible = false; scene.add(o); return { o, v: new THREE.Vector3(), t: 0 }; });
 function burst(s, x, one, road = 0) { const q = track.on(road, s, x); for (const b of bits) { b.y0 = q.y || 0; b.o.position.set(q.x, b.y0 + .8, q.z); b.v.set((Math.random() - .5) * 7 + q.fx * sim.p.v * .6, 2 + Math.random() * 4, (Math.random() - .5) * 7 + q.fz * sim.p.v * .6); b.t = .7; b.o.visible = true; b.o.material.color.set(one || (Math.random() < .5 ? 0xffc928 : 0xf4f2ea)); } }
@@ -94,7 +95,7 @@ function finish() { const bk = bestKey(), old = best[bk] || 0, rec = sim.score >
   $('#end-near-l').textContent = sim.law ? 'Good moves' : 'Close passes'; $('#end-dist').textContent = (sim.dist / 1000).toFixed(2) + ' km'; $('#end-near').textContent = sim.near; $('#end-best').textContent = (best[bk] || 0).toLocaleString('en'); $('#end-where').textContent = `Stopped on ${streetAt(sim.p)} by ${VEHICLES[key].name.toLowerCase()}` + (sim.law ? `, ${sim.faults} ${sim.faults === 1 ? 'offence' : 'offences'}` : ''); show('end'); $('#again').focus({ preventScroll: true }); }
 
 // menu
-function streetAt(p) { return p.road === 5 ? track.station.street(p.s) : track.roads[p.road]?.name || track.street(p.s); }
+function streetAt(p) { return p.road >= 5 ? track.roads[p.road].street(p.s) : track.roads[p.road]?.name || track.street(p.s); }
 function startName(p) { const n = maps.near(p); return streetAt(p) + (p.road === 4 ? ', upper road' : p.road === 1 ? ', right road' : '') + (n ? `, near ${n}` : ''); }
 const bar = v => `<i style="transform:scaleX(${v})"></i>`;
 function drawMenu() {
@@ -163,7 +164,7 @@ function notice() {
     $('#sig-l').classList.toggle('on', sim.signal < 0 && on); $('#sig-r').classList.toggle('on', sim.signal > 0 && on);
     const n = sim.nextLight(sim.p.s + sim.p.l / 2, sim.p.road); if (n.d < 120) { const [k, left] = sim.lightState(n.i); t = `${{ red: 'Red', yellow: 'Yellow', green: 'Green' }[k]} light, ${Math.round(n.d)} m, ${Math.ceil(left)} s`; c = k; }
   }
-  if (!t && sim.p.road === 5) { const d = track.station.station(sim.p.s); if (d) t = `${STATION.name} on the ${d < 0 ? 'left' : 'right'}`; }
+  if (!t && sim.p.road >= 5) t = track.roads[sim.p.road].sight(sim.p.s);
   else if (!t) for (const l of [...LANDMARKS, ...PLACES]) { const d = track.wrap(l.s - sim.p.s + 25); if (d < 95) t = `${l.name} on the ${l.side < 0 || (sim.p.road === 1 && l.name === 'Bambu Runcing') ? 'left' : 'right'}`; }
   if ((!sim.p.road || sim.p.road === 4) && c !== 'red' && c !== 'yellow') for (const o of CHOICES) { const d = track.wrap(o.s - sim.p.s); if (d > 0 && d < 130) { t = `← ${o.left}   |   ${o.right} →`; c = 'choose'; } }
   put('#notice', t); if (shown.nc !== t + c) { shown.nc = t + c; $('#notice').className = 'hud keep ' + (t ? 'show ' : '') + c; }

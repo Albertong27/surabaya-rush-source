@@ -38,4 +38,4 @@ export function makeJunction(track) {
   };
 }
 // Every place where the player chooses: s of the decision, what is on each side, and where the overhead sign stands.
-export const choices = track => [...track.turns.map(r => ({ s: r.a, left: r.left, right: r.right, sign: r.a - 78 })), { s: 3010, left: 'Left road', right: 'Right road', sub: 'Both pass Bambu Runcing', sign: 2944 }, { s: 1880, left: 'Upper road', right: 'Lower road', sign: 1814 }, { s: track.station.a, left: track.station.left, right: track.station.right, sign: 2112, roads: [0, 4] }];
+export const choices = track => [...track.turns.map(r => ({ s: r.a, left: r.left, right: r.right, sign: r.a - 78 })), { s: 3010, left: 'Left road', right: 'Right road', sub: 'Both pass Bambu Runcing', sign: 2944 }, { s: 1880, left: 'Upper road', right: 'Lower road', sign: 1814 }, { s: track.station.a, left: track.station.left, right: track.station.right, sign: 2112, roads: [0, 4] }, { s: track.north.a, left: track.north.left, right: track.north.right, sign: 6262 }];

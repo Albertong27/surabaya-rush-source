@@ -1,7 +1,7 @@
 // Starts everywhere on the map, at every traffic level: node tools/start-test.mjs vehicle mode
 import fs from 'node:fs';import {makeTrack} from '../src/track.js';import {Sim} from '../src/sim.js';
 const t=makeTrack(JSON.parse(fs.readFileSync(new URL('../src/map.json',import.meta.url))));const mul=a=>()=>{a|=0;a=a+0x6D2B79F5|0;let q=Math.imul(a^a>>>15,1|a);q=q+Math.imul(q^q>>>7,61|q)^q;return((q^q>>>14)>>>0)/4294967296};
-const [k,mode]=process.argv.slice(2),A=[];for(let s=0;s<t.len;s+=71)A.push([0,s]);for(const f of[t.fork,t.upper])for(let s=f.s0+f.in+6;s<f.s1-f.out-20;s+=45)A.push([f.id,s]);{const r=t.station;for(let u=14;u<r.L-70;u+=45)A.push([5,r.s0+u])}
+const [k,mode]=process.argv.slice(2),A=[];for(let s=0;s<t.len;s+=71)A.push([0,s]);for(const f of[t.fork,t.upper])for(let s=f.s0+f.in+6;s<f.s1-f.out-20;s+=45)A.push([f.id,s]);for(const r of t.drives)for(let u=14;u<r.L-70;u+=r.id===5?45:61)A.push([r.id,r.s0+u]);
 for(const traffic of['none','light','normal','crowded']){const S={starts:0,badStart:0,jump:0,off:0,nan:0,noMove:0,early:0,overlap:0,cars:0,n:0,max:0,wrong:0,where:[]};
  for(const[road,s]of A){const g=new Sim(t,k,mul(s|0),s,{mode,traffic,road,rng2:mul((s|0)+road+5),clock:.4});S.starts++;const p=g.p;if(p.road!==road||g.dist!==0)S.badStart++;
   for(const c of g.cars)if(g.overlapsAny(c.s,c.x,c.w,c.l,0,0,c,c.road))S.badStart++;

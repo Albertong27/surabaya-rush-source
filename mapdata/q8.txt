@@ -1,0 +1,6 @@
+[out:json][timeout:60];
+(way[highway~"^(trunk|primary|secondary|tertiary|unclassified|residential|living_street|trunk_link|primary_link|secondary_link|tertiary_link)$"](-7.2640,112.7270,-7.2320,112.7480);
+relation[type=restriction](-7.2640,112.7270,-7.2320,112.7480);
+nwr[tourism~"museum|attraction"](-7.2640,112.7270,-7.2320,112.7480);
+nwr[historic](-7.2640,112.7270,-7.2320,112.7480););
+out body geom;

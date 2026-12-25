@@ -24,6 +24,7 @@ To publish a new version, commit and push inside `game/`.
 - `src/world.js`: 3D city. `src/models.js`: vehicles and people
 - `src/mapview.js`: mini map, full map and choosing a start
 - `src/track.js`, `fork.js`, `turns.js`, `branch.js`: the loop and its side roads
+- `src/gubeng.js`, `tugu.js`: the districts around Stasiun Gubeng and Tugu Pahlawan. `node tools/build-station.mjs` and `node tools/build-tugu.mjs` rebuild their map data
 - `mapdata/`: OpenStreetMap extracts with contact details removed. `npm run map` rebuilds `src/map.json`
 
 ## Checks

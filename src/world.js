@@ -5,6 +5,7 @@ import { buildMall, inMall } from './mall.js';
 import { buildPlazas } from './plazas.js';
 import { flyover } from './flyover.js';
 import { makeGubeng } from './gubeng.js';
+import { makeTugu } from './tugu.js';
 import { makeSplit } from './split.js';
 import { makeJunction, choices } from './junction.js';
 const rng = seed => () => (seed = seed * 16807 % 2147483647) / 2147483647;
@@ -85,7 +86,7 @@ export function buildWorld(scene, track) {
     }
   }
   // the loop itself
-  const split = makeSplit(track), junction = makeJunction(track), fly = flyover(track), gub = makeGubeng(track);
+  const split = makeSplit(track), junction = makeJunction(track), fly = flyover(track), gub = makeGubeng(track), tug = makeTugu(track), open = (s, pad) => gub.open(s, pad) || tug.open(s, pad), covers = (x, z, pad) => gub.covers(x, z, pad) || tug.covers(x, z, pad);
   const R = rng(99), at = (i, x, y) => { const k = (i + m.n) % m.n, s = k * track.ds, p = track.pose(s, x); return [p.x, y, p.z]; };
   const SEG = 55;
   for (let c0 = 0; c0 < m.n; c0 += SEG) {
@@ -97,7 +98,7 @@ export function buildWorld(scene, track) {
         const S = s < 0 ? m.sl : m.sr, o = m.open[s < 0 ? 0 : 1][i] === '1', w = S[i], w2 = S[j];
         const Q = (a, b, a2, b2, y1, y2, c) => s > 0 ? road.quad(at(i, a, y1), at(i, b, y2), at(j, b2, y2), at(j, a2, y1), c) : road.quad(at(i, -b, y2), at(i, -a, y1), at(j, -a2, y1), at(j, -b2, y2), c);
         if (s < 0 && fly.has(i * track.ds)) continue;
-        if (s < 0 && (gub.open(i * track.ds) || gub.open(j * track.ds) || gub.open(i * track.ds, w * .6) || gub.open(i * track.ds, w))) { if (!gub.open(i * track.ds, .9)) Q(h, h + w, h2, h2 + w2, -.02, -.03, 0x4b4e51); continue; }
+        if (s < 0 && (open(i * track.ds) || open(j * track.ds) || open(i * track.ds, w * .6) || open(i * track.ds, w))) { if (!open(i * track.ds, .9)) Q(h, h + w, h2, h2 + w2, -.02, -.03, 0x4b4e51); continue; }
         const jn = s > 0 ? junction.side(i * track.ds) : 0; if (jn === 1) continue;
         if (jn === 2) { const kc = i % 2 ? 0xf4f2ea : 0x2b2d2f; Q(h, h + .02, h2, h2 + .02, 0, .17, kc); Q(h + .02, h + .3, h2 + .02, h2 + .3, .17, .17, kc); continue; }
         const twin = s > 0 && split.has(i * track.ds); if (twin && !split.kerb(i * track.ds)) continue;
@@ -124,17 +125,17 @@ export function buildWorld(scene, track) {
       }
       // lane lines
       const L = track.lanes(i * track.ds + .01), strip = (x, x2, c) => marks.quad(at(i, x - .07, .012), at(i, x + .07, .012), at(j, x2 + .07, .012), at(j, x2 - .07, .012), c);
-      for (const s of [-1, 1]) if (s < 0 ? !fly.has(i * track.ds) && !gub.open(i * track.ds, 0) : junction.side(i * track.ds) !== 1 && (!split.has(i * track.ds) || split.kerb(i * track.ds))) strip(s * (h - .28), s * (h2 - .28), 0xe8e6dc);
+      for (const s of [-1, 1]) if (s < 0 ? !fly.has(i * track.ds) && !open(i * track.ds, 0) : junction.side(i * track.ds) !== 1 && (!split.has(i * track.ds) || split.kerb(i * track.ds))) strip(s * (h - .28), s * (h2 - .28), 0xe8e6dc);
       if (i % 3 === 0 && track.lanes(j * track.ds + .01) === L) for (let k = 1; k < L; k++) { const f = k / L * 2 - 1; strip(f * (h - .35), f * (h2 - .35), 0xe8e6dc); }
     }
     add(road, roadM, true); add(walk, walkM, true); add(furn, plain); add(bulbs, bulbM); add(marks, markM); const n0 = chunks.length; add(pool, poolM, true); if (chunks.length > n0) { pools.push(chunks.at(-1)); chunks.at(-1).renderOrder = 2; }
   }
-  split.build(add, { plain, roadM, walkM, markM, bulbM }); junction.build(add, { plain, roadM, walkM, markM }); fly.build(add, { plain, roadM, markM, bulbM }); gub.build(add, { plain, roadM, walkM, markM, bulbM, wallM, sign: signMesh, scene, chunks });
+  split.build(add, { plain, roadM, walkM, markM, bulbM }); junction.build(add, { plain, roadM, walkM, markM }); fly.build(add, { plain, roadM, markM, bulbM }); gub.build(add, { plain, roadM, walkM, markM, bulbM, wallM, sign: signMesh, scene, chunks }); tug.build(add, { plain, roadM, walkM, markM, bulbM, wallM, glassM, sign: signMesh, scene, chunks });
   // zebra crossings
   { const b = new Builder(); for (const s of track.crossings) { const L = Math.floor(track.hw(s) * 2 / 1.1); for (let k = 0; k < L; k++) { const x = -track.hw(s) + .55 + k * 1.1, P = (e, u) => { const q = track.pose(s + e, x + u); return [q.x, .014, q.z]; }; b.quad(P(-1.7, -.28), P(-1.7, .28), P(1.7, .28), P(1.7, -.28), 0xf1efe6); } } add(b, markM); }
   // straight-ahead arrows before the traffic lights, and corner bollards
   { const b = new Builder(), c = new Builder(); for (const s of track.lights) { const n = track.lanes(s - 14); for (let k = 0; k < n; k++) for (const back of track.turns.some(r => track.wrap(s - r.a) < 40) ? [] : [12, 34]) { const X = track.laneX(s - back, k), P = (u, e) => { const q = track.pose(s - back + e, X + u); return [q.x, .014, q.z]; }; b.quad(P(-.09, 0), P(.09, 0), P(.09, 2.2), P(-.09, 2.2), 0xf1efe6).tri(P(-.38, 2.2), P(.38, 2.2), P(0, 3.5), 0xf1efe6); }
-      for (const e of [1, 8.6]) for (const d of [-1, 1]) if (!track.isOpen(s + e, d)) for (let k = 0; k < 3; k++) { const q = track.pose(s + e + (e < 5 ? -k : k) * 1.3, d * (track.hw(s + e) + .55)); if (d > 0 ? junction.side(s + e) : fly.has(s + e) || gub.covers(q.x, q.z)) continue; c.cyl(.12, .75, q.x, .15, q.z, 0x2b3032, 8).cyl(.125, .14, q.x, .66, q.z, 0xf4c430, 8).ball(.13, q.x, .93, q.z, 0x2b3032); } }
+      for (const e of [1, 8.6]) for (const d of [-1, 1]) if (!track.isOpen(s + e, d)) for (let k = 0; k < 3; k++) { const q = track.pose(s + e + (e < 5 ? -k : k) * 1.3, d * (track.hw(s + e) + .55)); if (d > 0 ? junction.side(s + e) : fly.has(s + e) || covers(q.x, q.z)) continue; c.cyl(.12, .75, q.x, .15, q.z, 0x2b3032, 8).cyl(.125, .14, q.x, .66, q.z, 0xf4c430, 8).ball(.13, q.x, .93, q.z, 0x2b3032); } }
     add(b, markM); add(c, plain); }
   // the Tunjungan Plaza complex
   for (const make of [buildMall, ...buildPlazas(track)]) { const g = new Builder(), w = new Builder(), { b, signs, centre, radius } = make({ wall: w, glass: g, sign: signMesh }); const n0 = chunks.length; add(b, plain); add(w, wallM, true); add(g, glassM, true); for (const o of signs) { scene.add(o); chunks.push(o); } for (const o of chunks.slice(n0)) { o.userData.c = new THREE.Vector3(centre[0], 0, centre[1]); o.userData.r = radius; } }
@@ -144,17 +145,18 @@ export function buildWorld(scene, track) {
   { const b = new Builder(); let lastS = -99;
     for (let i = 0; i < m.n; i++) {
       const k = m.curv[i]; if (Math.abs(k) < .022 || i * track.ds - lastS < 6) continue; lastS = i * track.ds;
-      const out = k > 0 ? -1 : 1, q = track.pose(lastS, out * (m.hw[i] + .9)), t = track.pose(lastS - 16, 0); if (junction.inTurn(q.x, q.z, 1.2) || gub.covers(q.x, q.z, 1.4)) continue;
+      const out = k > 0 ? -1 : 1, q = track.pose(lastS, out * (m.hw[i] + .9)), t = track.pose(lastS - 16, 0); if (junction.inTurn(q.x, q.z, 1.2) || covers(q.x, q.z, 1.4)) continue;
       let nx = t.x - q.x, nz = t.z - q.z; const l = Math.hypot(nx, nz); nx /= l; nz /= l; const rx = nz, rz = -nx; // rx,rz = viewer's right
       const P = (u, y, e) => [q.x + rx * u + nx * e, y, q.z + rz * u + nz * e], d = -out;
       b.box(.12, 1.2, .12, q.x, 0, q.z, 0x7d8784); b.quad(P(-.8, 1, .1), P(.8, 1, .1), P(.8, 2.5, .1), P(-.8, 2.5, .1), 0xffc928); b.quad(P(.8, 1, .06), P(-.8, 1, .06), P(-.8, 2.5, .06), P(.8, 2.5, .06), 0x5c6462);
       const F = (A, B, C, D) => d > 0 ? b.quad(A, B, C, D, 0x1b1d1f) : b.quad(B, A, D, C, 0x1b1d1f);
       F(P(-.45 * d, 1.1, .14), P(-.05 * d, 1.1, .14), P(.5 * d, 1.75, .14), P(.1 * d, 1.75, .14)); F(P(.1 * d, 1.75, .14), P(.5 * d, 1.75, .14), P(-.05 * d, 2.4, .14), P(-.45 * d, 2.4, .14));
     } add(b, plain); }
-  // awnings, hanging signs, air conditioners and a cornice on fronts that face the loop
+  // awnings, hanging signs, air conditioners and a cornice on fronts that face the road
+  const streetPts = []; for (let i = 0; i < m.n; i += 3) streetPts.push([m.x[i], m.z[i], m.hw[i]]); for (let u = 0; u < track.north.L; u += 4) { const q = track.north.pose(track.north.s0 + u); streetPts.push([q.x, q.z, track.north.hw]); }
   const dress = (B, a, b, l, H, g, r) => {
-    const tx = (a[0] - b[0]) / l, tz = (a[1] - b[1]) / l, nx = -tz, nz = tx, mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2; let d = 1e9, k = 0; for (let i = 0; i < m.n; i += 3) { const q = (m.x[i] - mx) ** 2 + (m.z[i] - mz) ** 2; if (q < d) { d = q; k = i; } }
-    d = Math.sqrt(d); const gap = d - m.hw[k]; if (gap < 2.2 || gap > 16 || ((m.x[k] - mx) * nx + (m.z[k] - mz) * nz) / d < .55) return;
+    const tx = (a[0] - b[0]) / l, tz = (a[1] - b[1]) / l, nx = -tz, nz = tx, mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2; let d = 1e9, k; for (const v of streetPts) { const q = (v[0] - mx) ** 2 + (v[1] - mz) ** 2; if (q < d) { d = q; k = v; } }
+    d = Math.sqrt(d); const gap = d - k[2]; if (gap < 2.2 || gap > 16 || ((k[0] - mx) * nx + (k[1] - mz) * nz) / d < .55) return;
     const P = (u, y, e) => [b[0] + tx * u + nx * e, y, b[1] + tz * u + nz * e], n = Math.max(1, Math.round(l / 4)), W = l / n, two = (p, q, s, t, c) => B.quad(p, q, s, t, c).quad(t, s, q, p, c);
     if (H > g - .1) { B.quad(P(0, H - .35, .28), P(l, H - .35, .28), P(l, H + .25, .28), P(0, H + .25, .28), 0xe9e4d8).quad(P(0, H + .25, .28), P(l, H + .25, .28), P(l, H + .25, 0), P(0, H + .25, 0), 0xf4f0e6); }
     for (let i = 0; i < n; i++) { const u = i * W, t = r();
@@ -183,8 +185,8 @@ export function buildWorld(scene, track) {
   }
   for (const c of cells.values()) { add(c.plain, plain); add(c.wall, wallM, true); add(c.glass, glassM, true); add(c.shop, shopM, true); }
   // green street-name signs over the road
-  for (const [i, name] of m.sec) {
-    const s = i * track.ds + 34, q = track.pose(s), h = track.hw(s) + .5, b = new Builder();
+  const N = track.north; for (const [q, w, name] of [...m.sec.map(([i, name]) => [track.pose(i * track.ds + 34), track.hw(i * track.ds + 34), name]), ...N.names.map(([u, name]) => [N.pose(N.s0 + u), N.hw, name])]) {
+    const h = w + .5, b = new Builder();
     for (const k of [-1, 1]) b.box(.22, 6.9, .22, k * h, 0, 0, 0x7d8784); b.box(h * 2, .2, .2, 0, 6.7, 0, 0x7d8784);
     const g = new THREE.Group(); g.add(new THREE.Mesh(b.geometry(), plain));
     const tex = canvasTexture(1024, 224, (x, w, H) => { x.fillStyle = '#0b6b4a'; x.fillRect(0, 0, w, H); x.strokeStyle = '#fff'; x.lineWidth = 10; x.strokeRect(14, 14, w - 28, H - 28); x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle'; let z = 118; do x.font = `700 ${z}px system-ui,sans-serif`; while (x.measureText(name).width > w - 110 && (z -= 4)); x.fillText(name, w / 2, H / 2 + 6); }, false);
