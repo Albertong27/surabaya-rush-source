@@ -14,6 +14,12 @@ export const TRAFFIC = {
 };
 const AHEAD = 235, BEHIND = 55;
 const turning = r => r === 2 || r === 3 || r >= 5, forked = r => r === 1 || r === 4, drive = r => r >= 5, fam = r => r >= 5 ? r : 0; // fam: traffic on a side drive is kept apart from that of the loop
+// how deep two outlines cut into each other seen from above, 0 when apart
+const cut = (p, a, q, b) => {
+  const X = q.x - p.x, Z = q.z - p.z, k = Math.abs(p.fx * q.fx + p.fz * q.fz), n = Math.abs(p.fx * q.fz - p.fz * q.fx); let m = 9;
+  const T = (d, r) => { const o = r - Math.abs(d); if (o < m) m = o; return o > 0; };
+  return T(X * p.fx + Z * p.fz, (a.l + b.l * k + b.w * n) / 2) && T(Z * p.fx - X * p.fz, (a.w + b.w * k + b.l * n) / 2) && T(X * q.fx + Z * q.fz, (b.l + a.l * k + a.w * n) / 2) && T(Z * q.fx - X * q.fz, (b.w + a.w * k + a.l * n) / 2) ? m : 0;
+};
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 // Hazards sit in the same road frame as traffic.
@@ -144,6 +150,7 @@ export class Sim {
     let off = type === 'moto' ? (r() - .5) * 2.6 : (r() - .5) * .3;
     const h = this.hw(at) - D.w / 2 - .3, x = clamp(this.laneX(at, lane) + off, -h, h);
     if (this.overlapsAny(s, x, D.w, D.l, 5, .25, null, road)) return null;
+    if (this.fk) { const q = this.t.on(road, s, x); if (this.cars.some(o => o.road !== road && cut(q, { w: D.w + .6, l: D.l + 4 }, this.spot(o), o))) return null; }
     const f = D.sp[0] + r() * (D.sp[1] - D.sp[0]) + lane / L * .06, v0 = this.spec.vmax * f;
     const c = { id: this.nextId++, type, road, s, x, lane, off, v0, v: v0 * .9, vx: 0, w: D.w, l: D.l, mass: D.mass, sig: 0, sigT: 0, think: 1 + r() * 4, passed: s < this.p.s, hit: false, tint: r() };
     this.cars.push(c); return c;
@@ -178,11 +185,54 @@ export class Sim {
     else if (Math.abs(p.x) > h) { p.x = Math.sign(p.x) * h; p.vx = 0; if (p.v > c.vmax * .45) { p.v -= c.brake * .55 * dt; this.scrape = true; } }
     this.inv = Math.max(0, this.inv - dt);
   }
+  // neighbours that touch make room, unless that pushes them into a third
+  part(a, b, sx, ox, dt) {
+    const d = Math.min(ox / 2, .8 * dt) * (sx < 0 ? -1 : 1), back = a.s < b.s ? a : b, over = Math.abs(a.s - b.s) < (a.l + b.l) / 2; back.v = Math.max(0, back.v - (over ? 3 : 9) * dt);
+    for (const [c, e] of [[a, d], [b, -d]]) { const h = this.hw(c) - c.w / 2 - .1; if (!c.free && Math.abs(c.x + e) > h) continue; const q = this.t.on(c.road, c.s, c.x + e); let ok = true; for (const o of this.withMe) { if (o === a || o === b || Math.abs(o.s - c.s) > 14 && o.road === c.road) continue; const w = this.spot(o); if (Math.abs(w.x - q.x) + Math.abs(w.z - q.z) < 14 && cut(q, c, w, o) > cut(this.spot(c), c, w, o)) { ok = false; break; } } if (ok) c.x += e; }
+  }
+  // Ahead of a place where two roads join, each stream keeps to its own side. Returns [first lane, last lane, metres to go], or null.
+  side(c) {
+    const t = this.t; this.joins ??= this.turns.map(r => {
+      const B = r.from ? t.roads[r.from] : t, q = B.pose(r.b - 18), o = r.pose(r.s0 + r.L - 18), L = r.from ? B.lanes : t.lanes(r.b + 12), left = (o.x - q.x) * -q.fz + (o.z - q.z) * q.fx < 0;
+      return { r, L, left, n: Math.max(1, Math.floor(L / 2)) };
+    });
+    for (const j of this.joins) { const { r, left, n } = j; if (!j.busy && c.road !== r.id) continue; // nobody is coming: no need to move over
+      const mine = c.road === r.id, d = mine ? r.L - r.into(c.s) : c.road === (r.from || 0) ? t.wrap(r.b - c.s) : 999; if (d > 130) continue;
+      const L = this.lanes(c); return mine === left ? [0, Math.min(L, mine ? n : L - n) - 1, d] : [Math.max(0, mine ? L - n : n), L - 1, d];
+    } return null;
+  }
+  // Two roads that join: how far o is ahead of c on the way to the point where they meet (or away from where they part),
+  // when both are heading for the same strip of road. 0 = they do not concern each other.
+  zip(o, c) {
+    const t = this.t; for (const r of [t.roads[c.road], t.roads[o.road]]) {
+      if (!r || !turning(r.id)) continue; const a = r.id === c.road ? c : o, b = a === c ? o : c; if (b.road !== (r.from || 0)) continue;
+      const near = (x, y) => Math.abs(x) < (o.w + c.w) / 2 + .35 ? y : 0, half = t.len / 2;
+      const da = r.L - r.into(a.s), db = t.wrap(r.b - b.s + half) - half; if (da < 32 && db < 32 && db > -14) return near(a.x + r.cb - b.x, a === c ? da - db : db - da);
+      const ua = r.into(a.s), ub = t.wrap(b.s - r.a + half) - half; if (ua < 13 && ub > -26 && ub < 13) return near(a.x + r.ca - b.x, a === c ? ub - ua : ua - ub);
+    } return 0;
+  }
+  // moves nobody into somebody else: what would deepen an overlap is undone, sideways first, then forwards
+  guard(c, was, s0, x0, road0, dt) {
+    if (c.road !== road0) return; const all = this.withMe, now = this.spot(c), P = (s, x) => this.t.on(c.road, s, x); let worst = null;
+    const hit = (q, ahead) => { for (const o of all) { if (o === c) continue; const b = this.spot(o), R = (c.l + o.l) / 2 + 1; if (Math.abs(b.x - q.x) > R || Math.abs(b.z - q.z) > R || (ahead && (b.x - was.x) * was.fx + (b.z - was.z) * was.fz < 0)) continue; const d = cut(q, c, b, o); if (d > .01 && d > cut(was, c, b, o) + 1e-5) return o; } return null; };
+    if (!(worst = hit(now))) { c.held = 0; return; }
+    if (c.x !== x0 && !hit(P(c.s, x0), true)) { c.x = x0; c.vx = 0; c.held = 0; return; }
+    if (!(worst = hit(now, true))) { c.held = 0; return; } // only what is in front can stop a vehicle
+    if ((c.held = (c.held || 0) + dt) > 4 && (this.zip(worst, c) || c.id - worst.id) < 0) return; // two that wait for each other: the one in front goes
+    if (hit(P(s0, c.x))) { c.x = x0; c.vx = 0; } c.s = s0; c.v = Math.min(c.v, Math.max(0, worst.v * .8));
+  }
   traffic(dt) {
     const t = this.t, p = this.p, all = this.cars;
+    this.withMe = [...all, p];
+    if (this.joins) for (const j of this.joins) { const near = c => c.road === j.r.id && j.r.L - j.r.into(c.s) < 110; j.busy = near(p) || all.some(near); }
     for (const c of all) {
+      const was = this.fk && this.spot(c), s0 = c.s, x0 = c.x, road0 = c.road;
       let vt = Math.min(c.v0, this.bendLimit(c.s + 8, 5, c)), blocked = false;
       const lead = o => {
+        if (this.fk && o.road !== c.road && (turning(o.road) || turning(c.road))) {
+          const A = this.spot(o); if (Math.abs(A.x - was.x) > 60 || Math.abs(A.z - was.z) > 60) return;
+          const z = this.zip(o, c); if (z) { if (z > 0) { const f = Math.max(0, o.v + (z - (o.l + c.l) / 2 - 2) * .7); if (f < vt) { vt = f; blocked = true; } } return; }
+        }
         if ((!turning(o.road) && !turning(c.road) || o.road === c.road) && Math.abs(o.s - c.s) > 45) return;
         const d = this.ds(o, c), g = d - (o.l + c.l) / 2;
         if (d <= 0 || g > 26 || Math.abs(this.dx(o, c)) > (o.w + c.w) / 2 + .15) return;
@@ -199,6 +249,7 @@ export class Sim {
         else if ((o.type === 'cart' || o.type === 'wrong') && g > -c.l - 2 && g < (o.type === 'wrong' ? 34 : 24)) { const e = (o.w + c.w) / 2 + .35; if (o.side < 0) dodgeL = Math.max(dodgeL, o.x + e); else dodgeR = Math.min(dodgeR, o.x - e); }
       }
       if (this.law) { const n = this.nextLight(c.s + c.l / 2, c.road); if (n.d < 34 && this.lightState(n.i)[0] !== 'green' && n.d > (c.v * c.v) / 18) vt = Math.min(vt, Math.max(0, n.d - 1.2) * .7); }
+      if (c.late) vt = Math.min(vt, 5); // still on the wrong side close to the join: slow down and find a gap
       c.v += clamp(vt - c.v, -10 * dt, 2.6 * dt); if (c.v < 0) c.v = 0;
       c.s += c.v * dt / this.m(c);
       if (this.fk) { // some of the traffic on that side takes the second road
@@ -207,29 +258,33 @@ export class Sim {
         else if (!c.free) c.turn = 0;
       }
       // change lanes only after signalling, and never into someone
-      const L = this.lanes(c);
+      const L = this.lanes(c), K = this.fk && !c.turn ? this.side(c) : null, over = K && (c.lane < K[0] ? 1 : c.lane > K[1] ? -1 : 0);
+      if (over && c.sig !== over) { c.sig = over; c.sigT = .5; }
+      c.late = over && K[2] < 45;
       if (c.turn) { c.sig = 0; c.think = 2; }
       if (c.sig) {
         if ((c.sigT -= dt) <= 0) {
           const nl = clamp(c.lane + c.sig, 0, L - 1), nx = this.laneX(c, nl);
-          if (nl !== c.lane && !this.overlapsAny(c.s, nx, c.w, c.l, 5, .2, c, c.road)) c.lane = nl;
+          if (nl !== c.lane && !this.overlapsAny(c.s, nx, c.w, c.l, over ? 1.5 : 5, .2, c, c.road)) c.lane = nl;
           c.sig = 0; c.think = (2.5 + this.rng() * 6) / (1 + .25 * this.level);
         }
-      } else if ((c.think -= dt * (blocked ? 3 : 1)) < 0 && c.type !== 'becak') {
-        const dir = this.rng() < .5 ? -1 : 1, nl = c.lane + dir;
-        if (nl >= 0 && nl < L) { c.sig = dir; c.sigT = c.type === 'moto' ? .7 : 1.1; } else c.think = 1.5;
+      } else if ((c.think -= dt * (blocked ? 3 : 1)) < 0 && (c.type !== 'becak' || (this.fk && c.lane && !K))) { // a becak only goes back to the slow lane
+        const dir = c.type === 'becak' || this.rng() < .5 ? -1 : 1, nl = c.lane + dir;
+        if (nl >= (K ? K[0] : 0) && nl <= (K ? K[1] : L - 1)) { c.sig = dir; c.sigT = c.type === 'moto' ? .7 : 1.1; } else c.think = 1.5;
       }
       const h = this.hw(c) - c.w / 2 - .25;
-      const tx = c.turn ? this.fkAt(c.s).c(c.s) + this.fkAt(c.s).laneX(c.turn - 1) : clamp(clamp(this.laneX(c, c.lane) + c.off, dodgeL, Math.max(dodgeL, dodgeR)), -h, h), lat = c.type === 'moto' ? 1.9 : 1.35;
-      const want = clamp((tx - c.x) * 1.6, -lat, lat) * clamp(c.v / 2, 0, 1);
+      const tx = c.turn ? this.fkAt(c.s).c(c.s) + this.fkAt(c.s).laneX(c.turn - 1) : clamp(clamp(this.laneX(c, c.lane) + (K ? clamp(c.off, -.6, .6) : c.off), dodgeL, Math.max(dodgeL, dodgeR)), -h, h), lat = c.type === 'moto' ? 1.9 : 1.35;
+      const want = clamp((tx - c.x) * 1.6, -lat, lat) * clamp(c.v / 2, K && K[2] < 60 && Math.abs(tx - c.x) > .3 ? .3 : 0, 1); // near a join even a waiting vehicle edges over
       c.vx += (want - c.vx) * Math.min(1, 6 * dt); c.x += c.vx * dt;
       if (c.free && this.sd(c) * c.x > h) c.x = this.sd(c) * Math.min(Math.abs(c.x), this.edge(c) - c.w / 2 - .25);
       else if (Math.abs(c.x) > h) c.x = Math.sign(c.x) * h;
+      if (this.fk) this.guard(c, was, s0, x0, road0, dt);
     }
     // keep traffic from overlapping itself where lanes merge
     for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) {
-      const a = all[i], b = all[j]; if ((!turning(a.road) && !turning(b.road) || a.road === b.road) && Math.abs(a.s - b.s) > 30) continue; const ov = (a.l + b.l) / 2 + .3 - Math.abs(this.ds(a, b)), sx = this.dx(a, b), ox = (a.w + b.w) / 2 + .1 - Math.abs(sx);
+      const a = all[i], b = all[j]; if (this.fk && (a.road === b.road ? Math.abs(a.s - b.s) > 12 : turning(a.road) || turning(b.road))) continue; if ((!turning(a.road) && !turning(b.road) || a.road === b.road) && Math.abs(a.s - b.s) > 30) continue; const ov = (a.l + b.l) / 2 + .3 - Math.abs(this.ds(a, b)), sx = this.dx(a, b), ox = (a.w + b.w) / 2 + .1 - Math.abs(sx);
       if (ov > 0 && ox > 0) {
+        if (this.fk) { this.part(a, b, sx, ox, dt); continue; }
         const back = (a.road !== b.road && (turning(a.road) || turning(b.road)) ? this.ds(a, b) < 0 : a.s < b.s) ? a : b; back.v = Math.max(0, back.v - 9 * dt);
         const d = Math.min(ox / 2, .8 * dt) * (sx < 0 ? -1 : 1); a.x += d; b.x -= d;
       }

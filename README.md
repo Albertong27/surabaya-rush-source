@@ -21,7 +21,7 @@ To publish a new version, commit and push inside `game/`.
 ## Where things are
 
 - `src/sim.js`: game rules, vehicles, traffic levels
-- `src/world.js`: 3D city. `src/models.js`: vehicles and people
+- `src/world.js`: 3D city. `src/vehicles.js`: vehicles as seen close by. `src/models.js`: simple vehicles for far away, and people. `src/parked.js`: motorbikes at the kerb
 - `src/mapview.js`: mini map, full map and choosing a start
 - `src/track.js`, `fork.js`, `turns.js`, `branch.js`: the loop and its side roads
 - `src/gubeng.js`, `tugu.js`, `kota.js`: the districts around Stasiun Gubeng, Tugu Pahlawan and Kota Lama. `node tools/build-station.mjs`, then `node tools/build-drive.mjs tugu` and `node tools/build-drive.mjs kota`, rebuild their map data

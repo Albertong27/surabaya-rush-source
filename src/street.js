@@ -1,4 +1,4 @@
-import { Builder, MODELS } from './models.js';
+import { Builder, MODELS, park } from './models.js';
 // Draws a side drive: road, kerbs, pavements or planted strips, side streets left open, trees, lamps, parked motorbikes, people, zebras.
 // o.y: height of the asphalt; o.edge(x, z): metres to the nearest other drivable road; o.park(u): no parked motorbikes; o.old(u): old-town pavement
 export function drawStreet(add, { plain, roadM, walkM, markM, bulbM }, m, r, o) {
@@ -36,7 +36,7 @@ export function drawStreet(add, { plain, roadM, walkM, markM, bulbM }, m, r, o) 
         if (old && i % 4 === 2) { const [x, , z] = P(u, d * (H + .75), 0); furn.ball(.34, x, .42, z, i % 8 === 2 ? 0xb5332c : 0x8b8f8c); }
         if (k === 4 && hash < (old ? 40 : 78)) { const [x, , z] = P(u, d * (H + 2), 0), h = 3.9 + T * .3; furn.cyl(.2, h, x, .15, z, 0x6d5a45, 7, .13).crown(1.6, x, h + .9, z, 0x4f8240, .75).crown(1.15, x + .9, h + 1.6, z + .7, 0x5d8f45, .75).crown(1.1, x - .8, h + 1.4, z - .8, 0x6d9a4c, .75); }
         else if (k === 10 && i % 26 > 12) lamp(furn, bulbs, u, d * (H + .7), d * (H - .9));
-        else if (k === 7 && hash < 45 && !o.park?.(u)) for (let j = 0; j < 2 + T % 3; j++) { const [x, , z] = P(u + j * .8, d * (H + 1.75), 0); furn.append(MODELS.parked((i * 13 + j * 37) % 100 / 100), x, .17, z, yaw - d * 1.35); }
+        else if (k === 7 && hash < 45 && !o.park?.(u)) for (let j = 0; j < 2 + T % 3; j++) { const [x, , z] = P(u + j * .8, d * (H + 1.75), 0); park(((i * 13 + j * 37) % 100 / 100), x, .17, z, yaw - d * 1.35); }
         else if (k === 1 && hash < 60) { const [x, , z] = P(u, d * (H + 1.2), 0); furn.append(MODELS.stander(hash / 100, i % 2 ? .7 : 0), x, .17, z, yaw + (i % 2 ? 0 : Math.PI)); }
       }
       const line = x => marks.quad(P(u, x - .07, .006), P(u, x + .07, .006), P(v, x + .07, .006), P(v, x - .07, .006), 0xe8e6dc); if (E[-1][i]) line(-H + .28); if (E[1][i]) line(H - .28); if (i % 6 < 3 && (E[1][i] || E[-1][i])) for (const x of [-1.55, 1.55]) line(x);

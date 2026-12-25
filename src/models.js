@@ -88,6 +88,8 @@ function rider(b, { seat, z, lean = .18, shirt, pants = 0x2b3442, head, hat = fa
 const pick = (a, t) => a[Math.floor(t * a.length) % a.length];
 const PAINT = [0xf2f2ee, 0x2a2d31, 0xaeb4b8, 0xa8322b, 0x24476e, 0x7d6a55];
 
+// motorbikes parked at the kerb: only noted down here, drawn by parked.js when the player is near
+export const PARKED = [], park = (t, x, y, z, yaw) => PARKED.push({ k: Math.floor(t * 6) % 6, x, y, z, yaw });
 export const MODELS = {
   bicycle(t, player) {
     const b = new Builder().shadow(.7, 1.8), f = player ? 0xffc928 : 0x3a7bbf;

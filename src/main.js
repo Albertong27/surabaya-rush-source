@@ -3,6 +3,8 @@ import map from './map.json';
 import { makeTrack } from './track.js';
 import { Sim, VEHICLES, MODES, DENSITY } from './sim.js';
 import { MODELS, Builder } from './models.js';
+import { DETAIL } from './vehicles.js';
+import { makeParked } from './parked.js';
 import { buildWorld, glowTex } from './world.js';
 import { LANDMARKS } from './landmarks.js';
 import { makeSky, makeGlows } from './sky.js';
@@ -30,6 +32,10 @@ const world = buildWorld(scene, track), sky = makeSky(scene, world, hemi, sun), 
 
 // vehicle meshes
 const geo = new Map(), geom = (type, tint, player) => { const v = player ? 'p' : Math.floor(tint * 12), k = type + v; if (!geo.has(k)) geo.set(k, MODELS[type](player ? 0 : (v + .5) / 12, player).geometry()); return geo.get(k); };
+// close by a detailed vehicle with a slight gloss, further off the simple one; the detailed ones are made ahead of time, one per frame
+const gloss = new THREE.MeshPhongMaterial({ vertexColors: true, specular: 0x3a3a3a, shininess: 45 }), fine = new Map(), make = (type, v) => { const k = type + v; if (!fine.has(k)) fine.set(k, DETAIL[type](v === 'p' ? 0 : (v + .5) / 12, v === 'p').geometry()); return fine.get(k); };
+let NEAR = 60; const todo = []; for (let v = 0; v < 12; v++) for (const type of ['moto', 'car', 'angkot', 'bus', 'becak']) todo.push([type, v]);
+const dress = (o, type, tint, d) => { const v = Math.floor(tint * 12), near = d < (o.userData.near ? NEAR + 6 : NEAR) && (fine.has(type + v) || d < 25); if (near !== o.userData.near) { o.userData.near = near; o.geometry = near ? make(type, v) : geom(type, tint, false); o.material = near ? gloss : world.plain; } };
 const blinkG = {}, blinkM = new THREE.MeshBasicMaterial({ color: 0xffa21f });
 const blinkFor = c => blinkG[c.type + c.l] ??= (() => { const b = new Builder(), y = c.type === 'moto' ? .72 : c.type === 'bus' ? 1.35 : .82; for (const z of [-1, 1]) b.box(.2, .16, .08, c.w / 2 - .05, y, z * c.l / 2, 0xffffff); return b.geometry(); })();
 const live = new Map();
@@ -40,11 +46,12 @@ function syncTraffic() {
     seen.add(c.id); let o = live.get(c.id);
     if (!o) { o = new THREE.Mesh(geom(c.type, c.tint, false), world.plain); const b = new THREE.Mesh(blinkFor(c), blinkM); b.visible = false; o.add(b); scene.add(o); live.set(c.id, o); }
     place(o, c.s, c.x, c.vx, c.v, c.type === 'moto' ? .09 : 0, c.road);
+    dress(o, c.type, c.tint, Math.hypot(o.position.x - cam.position.x, o.position.z - cam.position.z));
     const b = o.children[0]; b.visible = !!c.sig && sim.time * 5 % 1 < .55; b.scale.x = c.sig || 1; 
   }
   for (const [id, o] of live) if (!seen.has(id)) { scene.remove(o); live.delete(id); }
 }
-const me = new THREE.Mesh(geom('car', 0, true), world.plain); scene.add(me);
+const me = new THREE.Mesh(make('car', 'p'), gloss), parked = makeParked(scene, world.plain, gloss); scene.add(me);
 blinkM.side = THREE.DoubleSide;
 const myBlink = new THREE.Mesh(blinkFor({ type: 'moto', w: .75, l: 2 }), blinkM); myBlink.visible = false; me.add(myBlink);
 // headlight beam lying on the road
@@ -58,7 +65,7 @@ function syncHazards(dt) {
     seen.add(h.id); let o = hzLive.get(h.id);
     if (!o) { o = new THREE.Mesh(h.type === 'ped' ? pedGeo(h.tint, 0) : geom(h.type === 'wrong' ? 'moto' : h.type, h.tint, false), h.type === 'puddle' ? puddleM : world.plain); o.userData.t = 0; scene.add(o); hzLive.set(h.id, o); }
     place(o, h.s, h.x, 0, 9, 0, h.road);
-    if (h.type === 'wrong') o.rotation.y += Math.PI;
+    if (h.type === 'wrong') { o.rotation.y += Math.PI; dress(o, 'moto', h.tint, Math.hypot(o.position.x - cam.position.x, o.position.z - cam.position.z)); }
     if (h.type === 'ped') { o.geometry = pedGeo(h.tint, h.walk ? (sim.time * (h.hit ? 5 : 2.6) % 1 < .5 ? 1 : -1) : 0); o.rotation.y += h.walk ? -Math.sign(h.vx) * Math.PI / 2 : h.side * Math.PI / 2 * (h.done ? -1 : 1); }
     else if (h.hit && (h.type === 'cart' || h.type === 'wrong')) { o.userData.t = Math.min(1, o.userData.t + dt * 3); o.rotation.z = -h.side * 1.35 * o.userData.t; o.position.y += .25 * o.userData.t; }
   }
@@ -86,7 +93,7 @@ const bestKey = () => (rules === 'rush' ? key : rules + ':' + key) + (flow === '
 const best = store.get('best', {}), input = { left: false, right: false, brake: false, gas: false };
 const CAM = { bicycle: [6.8, 3.5], motorbike: [7.4, 3.7], car: [10.2, 5], bus: [15.5, 7.6] };
 const START = { rush: 12, invincible: 12, law: 2050 };
-function fresh() { sim = new Sim(track, key, Math.random, from ? from.s : START[rules], { mode: rules, traffic: flow, road: from?.road, clock: [.04, .36, .56, .04][Math.floor(Math.random() * 4)] + Math.random() * .06 }); document.body.dataset.rules = rules; myBlink.geometry = blinkFor({ type: { motorbike: 'moto', bicycle: 'moto', car: 'car', bus: 'bus' }[key], w: sim.p.w, l: sim.p.l }); beam.position.z = -sim.p.l / 2; for (const o of hzLive.values()) scene.remove(o); hzLive.clear(); skyNow = true; me.geometry = geom(key, 0, true); me.visible = true; camX = sim.p.x; camV = 0; for (const o of live.values()) scene.remove(o); live.clear(); }
+function fresh() { sim = new Sim(track, key, Math.random, from ? from.s : START[rules], { mode: rules, traffic: flow, road: from?.road, clock: [.04, .36, .56, .04][Math.floor(Math.random() * 4)] + Math.random() * .06 }); document.body.dataset.rules = rules; myBlink.geometry = blinkFor({ type: { motorbike: 'moto', bicycle: 'moto', car: 'car', bus: 'bus' }[key], w: sim.p.w, l: sim.p.l }); beam.position.z = -sim.p.l / 2; for (const o of hzLive.values()) scene.remove(o); hzLive.clear(); skyNow = true; me.geometry = make(key, 'p'); me.visible = true; camX = sim.p.x; camV = 0; for (const o of live.values()) scene.remove(o); live.clear(); }
 function show(m) { mode = m; document.body.dataset.mode = m; if (m !== 'play') { snd.quiet(); input.left = input.right = input.brake = input.gas = false; document.querySelectorAll('.pad').forEach(b => b.classList.remove('on')); } }
 let skyNow = true;
 function start() { snd.start(); fresh(); show('play'); hud(true); toast(''); }
@@ -204,7 +211,7 @@ function draw(dt) {
     for (const c of sim.cars) { const o = live.get(c.id); if (o && c.s > p.s - 12) { tail(o, c.w, c.type === 'moto' ? .62 : c.type === 'bus' ? 1 : .68, c.l); } } if (me.visible) tail(me, p.w, p.w < 1 ? .64 : p.w > 2 ? 1 : .68, p.l);
     for (const h of sim.hazards) if (h.type === 'wrong' && !h.hit) { const o = hzLive.get(h.id); if (o) { const r = o.rotation.y; o.rotation.y -= Math.PI; glows.add(o, 0, .95, 1.1, 2.2, 0xfff1cc, gl); o.rotation.y = r; } } }
   glows.end();
-  scene.userData.sky.position.copy(cam.position); world.cull(cam.position); renderer.render(scene, cam);
+  scene.userData.sky.position.copy(cam.position); world.cull(cam.position); parked.update(cam); if (todo.length) make(...todo.shift()); renderer.render(scene, cam);
 }
 function tick(dt) {
   sim.step(dt, { steer: (input.right ? 1 : 0) - (input.left ? 1 : 0), brake: input.brake, gas: input.gas });
@@ -224,7 +231,7 @@ function frame(now) {
   if (mode === 'pause' || mode === 'end' || mode === 'map') return;
   if (mode === 'play') { acc += dt; while (acc >= 1 / 60) { tick(1 / 60); acc -= 1 / 60; } hud(); if (miniN++ % 3 === 0) maps.drawMini(sim.p); if (!sim.over) snd.update(dt, { key, v: sim.p.v, vmax: sim.spec.vmax, wet: sim.wet, brake: input.brake, scrape: sim.scrape, near: sim.cars.filter(c => Math.abs(sim.ds(c, sim.p)) < 45 && Math.abs(sim.dx(c, sim.p)) < 90).map(c => ({ type: c.type, d: Math.abs(sim.ds(c, sim.p)), pan: Math.max(-1, Math.min(1, sim.dx(c, sim.p) / 6)) })) });
     // drop resolution on phones that cannot keep up
-    slow = raw > .024 && raw < .2 ? slow + 1 : Math.max(0, slow - .5); if (slow > 50 && ratio > 1) { ratio = Math.max(1, ratio - .35); slow = 0; resize(); } }
+    slow = raw > .024 && raw < .2 ? slow + 1 : Math.max(0, slow - .5); if (slow > 50 && (ratio > 1 || NEAR > 25)) { ratio = Math.max(1, ratio - .35); NEAR = Math.max(25, NEAR - 12); slow = 0; resize(); } }
   draw(dt);
 }
 from = maps.startFrom(store.get('start', null)); mute(snd.muted); menu(); requestAnimationFrame(frame);

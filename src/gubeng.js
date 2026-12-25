@@ -1,4 +1,4 @@
-import { Builder, MODELS } from './models.js';
+import { Builder, MODELS, park } from './models.js';
 import DATA from './gubeng.json';
 // Stasiun Gubeng and the street in front of it. Lines, tracks, platforms and outlines are from OpenStreetMap; the front is
 // simplified from Street View (long white hall, tiled roof, dark doors, big trees). Heights are estimates and the train livery is invented.
@@ -32,7 +32,7 @@ export function makeGubeng(track) {
               const k = i % 13, [x, , z] = P(u, -H - 2, 0), q = r.pose(r.s0 + u), yaw = Math.atan2(-q.fx, -q.fz);
               if (!inTurn && !nearZebra(u) && k === 4 && Math.abs(q.z + 38) > 20 && !(st < 0 && Math.abs(q.z - 114) < 17)) { const T = 4.6 + i * 7 % 5 * .3; furn.cyl(.26, T, x, .15, z, 0x6d5a45, 7, .17).crown(2, x, T + .9, z, 0x4f8240, .75).crown(1.5, x + 1.1, T + 1.7, z + .9, 0x5d8f45, .75).crown(1.4, x - 1, T + 1.5, z - 1, 0x447a38, .75); }
               else if (k === 9 && i % 26 === 9) { const [a, , b] = P(u, -H + .9, 0); furn.box(.14, 7, .14, x, .15, z, 0x5a6b66).quad([x, 7.1, z], [a, 7.35, b], [a, 7.45, b], [x, 7.25, z], 0x5a6b66).quad([x, 7.25, z], [a, 7.45, b], [a, 7.35, b], [x, 7.1, z], 0x5a6b66); if (Math.abs(q.z + 38) > 18) bulbs.box(.5, .12, .5, a, 7.3, b, 0xffffff); }
-              else if (st && k === 7 && i % 26 === 7) for (let j = 0; j < 4; j++) { const [a, , b] = P(u + j * .75, -H - 1.7, 0); furn.append(MODELS.parked((i * 13 + j * 37) % 100 / 100), a, .17, b, yaw + 1.35); }
+              else if (st && k === 7 && i % 26 === 7) for (let j = 0; j < 4; j++) { const [a, , b] = P(u + j * .75, -H - 1.7, 0); park(((i * 13 + j * 37) % 100 / 100), a, .17, b, yaw + 1.35); }
               else if (st < 0 && (k === 1 || k === 11)) furn.append(MODELS.stander((i * 29 % 100) / 100, i % 2 ? .7 : 0), ...[P(u, -H - 1.1, 0)].flatMap(p => [p[0], .17, p[2]]), yaw + (i % 3) * 1.6); }
           }
           // right: kerb, a planted strip and the brown fence between the two directions

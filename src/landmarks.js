@@ -1,3 +1,4 @@
+import { DETAIL } from './vehicles.js';
 import { Builder, MODELS } from './models.js';
 // Simplified models. Local frame: x along the street, +z towards the road, front at z = 0.
 export const LANDMARKS = [
@@ -25,7 +26,7 @@ export function palm(b, x, y, z, h = 9, r = 2.6, t = 0) {
 const hedge = (b, w, x, z, h = .8, c = HEDGE) => { for (let i = 0; i < w / 1.2; i++) b.box(1.24, h + (i * 7 % 3) * .06, .9, x - w / 2 + (i + .5) * 1.2, .05, z, i % 2 ? c : 0x568a44, { tw: 1.1, tl: .7 }); };
 const lampPost = (b, x, z) => { b.cyl(.1, 3.4, x, .05, z, 0x23282a, 6).ball(.24, x, 3.7, z, 0xfff1c9); for (const s of [-1, 1]) b.box(.5, .06, .06, x + s * .3, 3.1, z, 0x23282a).ball(.18, x + s * .55, 3.35, z, 0xfff1c9); };
 const people = (b, list) => list.forEach(([x, z, a], i) => b.append(MODELS.stander((i * .37 + .11) % 1, i % 2 ? .6 : 0), x, .05, z, a));
-const bikes = (b, n, x, z, gap = .85) => { for (let i = 0; i < n; i++) b.append(MODELS.parked((i * .29 + .07) % 1), x + i * gap, .05, z, .12); };
+const bikes = (b, n, x, z, gap = .85) => { for (let i = 0; i < n; i++) b.append(DETAIL.parked((i * .29 + .07) % 1), x + i * gap, .05, z, .12); };
 const MAKE = {
   'Hotel Majapahit'(b) { // white stepped blocks with flat roofs, green awnings, slim towers and royal palms
     const flat = (w, h, d, x, y, z) => b.box(w, h, d, x, y, z, 0xf8f7f1).box(w + .9, .35, d + .9, x, y + h, z, 0xe4e3dc);

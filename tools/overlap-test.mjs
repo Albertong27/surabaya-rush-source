@@ -1,0 +1,17 @@
+// Counts traffic vehicles whose outlines cut into each other, seen from above: node tools/overlap-test.mjs traffic mode [place or part: 0/4 .. 3/4]
+import fs from 'node:fs';import {makeTrack} from '../src/track.js';import {Sim} from '../src/sim.js';
+const t=makeTrack(JSON.parse(fs.readFileSync(new URL('../src/map.json',import.meta.url)))),[traffic='normal',mode='rush',only]=process.argv.slice(2),N=t.north,K=t.kota,ST=t.station;
+const mul=a=>()=>{a|=0;a=a+0x6D2B79F5|0;let q=Math.imul(a^a>>>15,1|a);q=q+Math.imul(q^q>>>7,61|q)^q;return((q^q>>>14)>>>0)/4294967296};
+const P={loop:[0,4700,1],suryo:[0,760,1],pemuda:[0,2640,1],bambu:[0,2900,1],bambuEnd:[0,3420,1],gubeng:[0,1750,0],gubengEnd:[0,2150,1],stationIn:[4,2090,0],stationOut:[5,ST.s0+ST.L-200,1],tuguIn:[0,6180,0],tuguOut:[6,N.s0+N.L-220,1],kotaIn:[6,N.s0+860,0],kotaMid:[7,K.s0+2000,1],kotaBridge:[7,K.s0+2450,1],kotaOut:[7,K.s0+K.L-250,1],tembaan:[6,N.s0+1080,1]};
+// how deep two boxes cut into each other (0 = apart), by separating axes
+const deep=(a,b)=>{let m=9;const X=b.x-a.x,Z=b.z-a.z;for(const[ax,az]of[[a.fx,a.fz],[-a.fz,a.fx],[b.fx,b.fz],[-b.fz,b.fx]]){const r=c=>Math.abs(c.fx*ax+c.fz*az)*c.l/2+Math.abs(-c.fz*ax+c.fx*az)*c.w/2,d=r(a)+r(b)-Math.abs(X*ax+Z*az);if(d<=0)return 0;m=Math.min(m,d)}return m};
+const ms0=process.cpuUsage().user;let steps=0,idx=0,all={n:0,cars:0,b:[0,0,0]};
+for(const k in P){if(only&&(only.includes('/')?idx++%+only[2]!==+only[0]:!k.startsWith(only)))continue;const S={n:0,cars:0,b:[0,0,0],kind:{},where:{},v:0,still:0,dist:0};
+ for(let r=0;r<4;r++){const[road,s,lane]=P[k],g=new Sim(t,'car',mul(r*31+7),s,{mode:mode==='rush'?'invincible':mode,traffic,road,rng2:mul(r*17+3),clock:.4}),p=g.p;g.level0=1;
+  while(g.time<38){let vt=mode==='law'?g.limit/3.6-1:22;if(mode==='law'){const n=g.nextLight(p.s+p.l/2,p.road);if(n.d<60&&g.lightState(n.i)[0]!=='green'&&(n.d>p.v*p.v/14||p.v<2))vt=Math.min(vt,Math.max(0,n.d-3)*.45)}
+   for(const o of g.cars){const d=g.ds(o,p)-(o.l+p.l)/2;if(d>-1&&d<45&&Math.abs(g.dx(o,p))<(o.w+p.w)/2+.35)vt=Math.min(vt,Math.max(0,o.v+(d-3)*.6))}const e=g.laneX(p,lane)-p.x;g.step(1/60,{steer:Math.abs(e)<.12?0:Math.sign(e),brake:p.v>vt+.6,gas:p.v<vt});g.events.length=0;steps++;
+   if(g.time>=37.99)S.dist+=g.dist;if(Math.round(g.time*60)%12)continue;const c=g.cars.map(o=>{const q=t.on(o.road,o.s,o.x);return{o,x:q.x,z:q.z,fx:q.fx,fz:q.fz,w:o.w,l:o.l}});S.cars+=c.length;for(const o of g.cars){S.v+=o.v;S.still+=o.v<.3}
+   for(let i=0;i<c.length;i++)for(let j=i+1;j<c.length;j++){if(Math.abs(c[i].x-c[j].x)+Math.abs(c[i].z-c[j].z)>18)continue;const d=deep(c[i],c[j]);if(d<.05)continue;S.n++;S.b[d<.25?0:d<.6?1:2]++;if(d>=.25){const a=c[i].o,b=c[j].o,w=[a.road,b.road].sort().join('/')+(a.free||b.free?'free':'')+(a.turn||b.turn?'turn':''),u=[a.type,b.type].sort().join('+');S.kind[w]=(S.kind[w]||0)+1;S.where[u]=(S.where[u]||0)+1}}}}
+ all.n+=S.n;all.cars+=S.cars;S.b.forEach((v,i)=>all.b[i]+=v);const top=o=>Object.entries(o).sort((a,b)=>b[1]-a[1]).slice(0,4).map(e=>e.join(':')).join(' ');
+ console.log(traffic,mode,k.padEnd(11),'touch',S.b[0],'| over 25 cm',S.b[1],'| over 60 cm',S.b[2],'| per 1000 vehicles',(S.n/S.cars*1000).toFixed(1),'| speed',(S.v/S.cars).toFixed(1),'standing',(S.still/S.cars*100).toFixed(1)+'%','drove',(S.dist/4).toFixed(0)+'m |',top(S.kind),'|',top(S.where))}
+console.log(traffic,mode,'TOTAL touch',all.b[0],'| over 25 cm',all.b[1],'| over 60 cm',all.b[2],'| per 1000 vehicles',(all.n/all.cars*1000).toFixed(1),'| ms per step',((process.cpuUsage().user-ms0)/1e3/steps).toFixed(2));

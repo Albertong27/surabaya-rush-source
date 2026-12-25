@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { Builder, MODELS } from './models.js';
+import { Builder, MODELS, park } from './models.js';
 import { LANDMARKS, SIGNS, landmarkPose, landmarkGeometry } from './landmarks.js';
 import { buildMall, inMall } from './mall.js';
 import { buildPlazas } from './plazas.js';
@@ -116,7 +116,7 @@ export function buildWorld(scene, track) {
           const T = H + 1.6, a = r * 40; furn.cyl(.2, T, x, .15, z, 0x6d5a45, 7, .13).box(1, .06, 1, x, .17, z, 0x5d4c3b);
           for (const [d, k] of [[a, 1], [a + 2.3, .8], [a + 4.2, .9]]) { const X = Math.cos(d) * 1.15 * k, Z = Math.sin(d) * 1.15 * k; furn.quad([x - .07, T - .9, z], [x + .07, T - .9, z], [x + X + .04, T + .7, z + Z], [x + X - .04, T + .7, z + Z], 0x6d5a45).quad([x + X - .04, T + .7, z + Z], [x + X + .04, T + .7, z + Z], [x + .07, T - .9, z], [x - .07, T - .9, z], 0x6d5a45).crown(1.25 * k, x + X, T + .9 + k * .4, z + Z, leaf, .72); } furn.crown(1.35, x, T + 1.9, z, leaf, .75);
         } else if (!front && w > 2.4 && i % 5 === 3 && R() < .4) { // parked motorbikes against the shop fronts
-          for (let k = 0, n = 2 + Math.floor(R() * 3); k < n; k++) { const q = track.pose((i + .3 * k) * track.ds, s * (h + w - 1.05)); furn.append(MODELS.parked(R()), q.x, .17, q.z, Math.atan2(-q.fx, -q.fz) - s * 1.35); }
+          for (let k = 0, n = 2 + Math.floor(R() * 3); k < n; k++) { const q = track.pose((i + .3 * k) * track.ds, s * (h + w - 1.05)); park((R()), q.x, .17, q.z, Math.atan2(-q.fx, -q.fz) - s * 1.35); }
         } else if (!front && w > 2.4 && i % 5 === 1 && R() < .34) { const q = track.pose((i + R()) * track.ds, s * (h + 1 + R() * (w - 1.6))); furn.append(MODELS.stander(R(), R() < .6 ? .7 : 0), q.x, .17, q.z, Math.atan2(-q.fx, -q.fz) + (R() < .5 ? 0 : Math.PI));
         } else if (!front && w > 2.4 && i % 15 === 4) { const [x, , z] = at(i, s * (h + .75), 0); if (R() < .5) { furn.cyl(.48, .55, x, .17, z, 0xd8d2c4, 10, .6).crown(.55, x, .95, z, 0x5c9446, .8); for (let k = 0; k < 4; k++) furn.box(.16, .16, .16, x + Math.cos(k * 1.7) * .4, 1.1 + k % 2 * .15, z + Math.sin(k * 1.7) * .4, [0xe0503a, 0xf0c23b][k % 2]); } else furn.box(.5, .85, .5, x, .17, z, 0x2f7d54, { tw: .56, tl: .56 }).box(.6, .12, .6, x, 1.02, z, 0x24613f);
         } else if (w > 2.2 && i % 14 === (s > 0 ? 7 : 0)) {
