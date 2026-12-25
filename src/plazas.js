@@ -1,6 +1,8 @@
 import { Builder } from './models.js';
 import PLAZA from './plazas.json';
 import { pairs, edges, rect, slab, panels, lid } from './mall.js';
+import { picPlazaSurabaya, picGrandCity } from './real-marks.js';
+const REAL = typeof __REAL__ !== 'undefined' && __REAL__; // the realistic sample, see real.js
 // Plaza Surabaya (Jl. Pemuda) and Grand City (corner of Jl. Walikota Mustajab and Jl. Gubeng Pojok):
 // real outlines from OpenStreetMap, simplified fronts. Heights are estimates. Posters and shopfronts are made up.
 export const PLACES = [{ name: 'Plaza Surabaya', s: 2530, side: 1, x: 735, z: 25 }, { name: 'Grand City', s: 1790, side: -1, x: 930, z: -300 }];
@@ -13,8 +15,9 @@ const skin = (lo, hi, y0, y1, i) => { const j = (i + 1) % lo.length, m = (a, b, 
 const face = (b, f, u0, u1, v0, v1, c) => b.quad(f(u0, v0), f(u1, v0), f(u1, v1), f(u0, v1), c);
 const both = (b, p, q, r, s, c) => b.quad(p, q, r, s, c).quad(q, p, s, r, c);
 
-function surabaya({ wall, glass, sign }) {
+function surabaya({ wall, glass, sign, add }) {
   const b = new Builder(), P = pairs(PLAZA.surabaya), E = edges(P), T = 21, signs = [], out = grow(P, 3), up = grow(P, .9), shop = [0x8f2320, 0x2b2d2f, 0x3f5a66, 0xc9b38a, 0x2f4d7e];
+  if (REAL) { picPlazaSurabaya(add, E, E.filter(e => e.nz > .7).sort((a, c) => c.l - a.l)[0]); lid(b, P, T - .2, 0x6d6663); return { b, signs, centre: [735, 25], radius: 105 }; }
   E.forEach((e, i) => {
     const bays = Math.max(1, Math.round(e.l / 3.4)), front = e.nz > .35 || e.nx < -.35 && e.z > 0;
     if (!front) { wall.quad(e.at(0, -.2), e.at(e.l, -.2), e.at(e.l, T), e.at(0, T), 0xe2e0da, [0, 0, bays, 6]); return; }
@@ -43,9 +46,9 @@ function surabaya({ wall, glass, sign }) {
   return { b, signs, centre: [735, 25], radius: 105 };
 }
 
-const grand = track => ({ wall, glass, sign }) => {
+const grand = track => ({ wall, glass, sign, add }) => {
   const b = new Builder(), P = pairs(PLAZA.grand), E = edges(P), T = 21, signs = [], roof = grow(P, 1.7), gold = [0xd9b568, 0xd2ab5b, 0xe0bf77]; let k = 0;
-  E.forEach((e, i) => {
+  if (REAL) picGrandCity(add, E, e => e.z > -345 && e.x < 939 && e.z > -330 || (e.x < 939 && e.x > 830 && e.z > -300)); else E.forEach((e, i) => {
     const bays = Math.max(1, Math.round(e.l / 3.4)), curve = e.z > -345 && e.x < 939, hall = e.x > 938 && e.x < 1036 && e.z > -262 && e.z < -170 && e.nz > .3;
     if (hall) { // convention hall: grey panels, blue glass, a gold end
       const g = Math.min(26, e.l * .22); rect(b, e, 0, e.l, -.2, 18, 0, 0x8d9396); panels(b, e, .2, 18, 3.6, 2.2, .06, (x, y) => [0xc4c8ca, 0xb8bdc0, 0xcdd1d2][(x + y * 2) % 3]);
@@ -63,14 +66,14 @@ const grand = track => ({ wall, glass, sign }) => {
   lid(b, P, T, 0xc3c5bf); b.box(44, 4.5, 34, 895, T, -350, 0xe6e8e6).box(30, .3, 22, 965, T, -345, 0x5f9f56).cyl(9, 3.5, 893, T, -300, 0xb9c9cf, 18, 8);
   // entrance canopy on columns
   const C = E.filter(e => e.x > 905 && e.x < 939 && e.nz > .5 && e.l > 8).sort((a, c) => c.x - a.x)[0];
-  if (C) { const L = C.l + 6, q = (u, y, o) => C.at(u - 3, y, o); both(b, q(0, 8.4, .2), q(L, 8.4, .2), q(L, 7, 11), q(0, 7, 11), 0xd8dccf); for (let u = 0; u <= L; u += 2.6) both(b, q(u, 8.7, .2), q(u + .3, 8.7, .2), q(u + .3, 7.3, 11), q(u, 7.3, 11), 0xf2f3ee); for (let u = 1; u < L; u += (L - 2) / 3) { const [x, , z] = q(u, 0, 10); b.cyl(.4, 7, x, 0, z, 0x9aa19b, 10); }
+  if (!REAL && C) { const L = C.l + 6, q = (u, y, o) => C.at(u - 3, y, o); both(b, q(0, 8.4, .2), q(L, 8.4, .2), q(L, 7, 11), q(0, 7, 11), 0xd8dccf); for (let u = 0; u <= L; u += 2.6) both(b, q(u, 8.7, .2), q(u + .3, 8.7, .2), q(u + .3, 7.3, 11), q(u, 7.3, 11), 0xf2f3ee); for (let u = 1; u < L; u += (L - 2) / 3) { const [x, , z] = q(u, 0, 10); b.cyl(.4, 7, x, 0, z, 0x9aa19b, 10); }
     signs.push(sign('GRAND CITY', 14, 2.2, C.at(C.l / 2, 8.9, 10.6), Math.atan2(C.nx, C.nz), '#ffffff', '#2b4b63', '700 {}px Georgia,serif')); }
-  const W = E.filter(e => e.x < 905 && e.z > -320 && e.l > 6).sort((a, c) => c.l - a.l)[0]; if (W) signs.push(sign('GRAND CITY', 21, 2.1, W.at(W.l / 2, 19.9, 1.95), Math.atan2(W.nx, W.nz), '#1f3340', null, '700 {}px Georgia,serif'));
+  const W = E.filter(e => e.x < 905 && e.z > -320 && e.l > 6).sort((a, c) => c.l - a.l)[0]; if (!REAL && W) signs.push(sign('GRAND CITY', 21, 2.1, W.at(W.l / 2, 19.9, 1.95), Math.atan2(W.nx, W.nz), '#1f3340', null, '700 {}px Georgia,serif'));
   // white fence and flower bed along the road, open at the gate
   // where the raised road parts from the loop, the frontage stays behind that road's own pavement
   const line = q => Math.max(track.hw(q) + track.m.sl[track.idx(q)], track.upper.has(q) ? track.upper.hw - track.upper.c(q) + 2.4 : 0);
-  for (let s = 1716; s < 1880; s += 2) { if (s > 1838 && s < 1858) continue; const x = -(line(s) + .5), p = track.pose(s, x), r = track.pose(s + 2, -(line(s + 2) + .5)); for (const y of [.35, 1.35]) both(b, [p.x, y, p.z], [r.x, y, r.z], [r.x, y + .1, r.z], [p.x, y + .1, p.z], 0xf3f4f1);
-    for (let j = 0; j < 4; j++) { const X = p.x + (r.x - p.x) * j / 4, Z = p.z + (r.z - p.z) * j / 4; both(b, [X, -.2, Z], [X + (r.x - p.x) * .1, -.2, Z + (r.z - p.z) * .1], [X + (r.x - p.x) * .1, 1.65, Z + (r.z - p.z) * .1], [X, 1.65, Z], 0xffffff); }
+  for (let s = 1716; s < 1880; s += 2) { if (s > 1838 && s < 1858) continue; const x = -(line(s) + .5), p = track.pose(s, x), r = track.pose(s + 2, -(line(s + 2) + .5)); if (REAL) both(b, [p.x, -.2, p.z], [r.x, -.2, r.z], [r.x, 1.5, r.z], [p.x, 1.5, p.z], 0xfefdfc); else for (const y of [.35, 1.35]) both(b, [p.x, y, p.z], [r.x, y, r.z], [r.x, y + .1, r.z], [p.x, y + .1, p.z], 0xf3f4f1);
+    if (!REAL) for (let j = 0; j < 4; j++) { const X = p.x + (r.x - p.x) * j / 4, Z = p.z + (r.z - p.z) * j / 4; both(b, [X, -.2, Z], [X + (r.x - p.x) * .1, -.2, Z + (r.z - p.z) * .1], [X + (r.x - p.x) * .1, 1.65, Z + (r.z - p.z) * .1], [X, 1.65, Z], 0xffffff); }
     const g = track.pose(s, x - 1.6); if (s % 4 === 0) b.crown(.75, g.x, .15, g.z, s % 12 === 0 ? 0xd9566a : 0x5c9446, .8); }
   // garden behind the fence, then the paved forecourt
   for (let s = 1716; s < 1884; s += 4) { const e = q => -(line(q) + .8), A = track.pose(s, e(s)), B = track.pose(s + 4, e(s + 4)), gate = s > 1836 && s < 1860, far = (q, d) => track.pose(q, e(q) - d), C = far(s + 4, 9), D = far(s, 9), G = far(s + 4, 22), H = far(s, 22), v = (p, y) => [p.x, y, p.z];

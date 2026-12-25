@@ -43,7 +43,7 @@ export function drawStreet(add, { plain, roadM, walkM, markM, bulbM }, m, r, o) 
     }
     add(road, roadM, true); add(walk, walkM, true); add(marks, markM); add(furn, plain); add(bulbs, bulbM);
   }
-  function lamp(f, b, u, from, to) { const [x, , z] = P(u, from, 0), [a, , c] = P(u, to, 0); f.box(.14, 7, .14, x, .15, z, 0x5a6b66); two(f, [x, 7.1, z], [a, 7.35, c], [a, 7.45, c], [x, 7.25, z], 0x5a6b66); b.box(.5, .12, .5, a, 7.3, c, 0xffffff); }
+  function lamp(f, b, u, from, to) { const [x, , z] = P(u, from, 0), [a, , c] = P(u, to, 0); if (typeof __REAL__ !== 'undefined' && __REAL__) return f.lamp(b, x, z, a, c); f.box(.14, 7, .14, x, .15, z, 0x5a6b66); two(f, [x, 7.1, z], [a, 7.35, c], [a, 7.45, c], [x, 7.25, z], 0x5a6b66); b.box(.5, .12, .5, a, 7.3, c, 0xffffff); }
   { const z = new Builder(); for (const c of r.crossings) for (let x = -H + .5; x < H - .3; x += 1.1) z.quad(P(c - 1.7, x - .28, .008), P(c - 1.7, x + .28, .008), P(c + 1.7, x + .28, .008), P(c + 1.7, x - .28, .008), 0xf1efe6); add(z, markM); }
 }
 // a function that measures how far a point is outside a set of road pieces: [x, z, half width]

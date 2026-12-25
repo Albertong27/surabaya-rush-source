@@ -15,12 +15,15 @@ import { PLACES } from './plazas.js';
 import { addDistrict } from './gubeng.js';
 import { addNorth, tuguDrop } from './tugu.js';
 import { addKota } from './kota.js';
+import { makeReal, dressReal, face, ready } from './real.js';
+const REAL = typeof __REAL__ !== 'undefined' && __REAL__; // the realistic look, see real.js
+const SAMPLE = typeof __SAMPLE__ !== 'undefined' && __SAMPLE__; // the separate sample page: own scores, starts on Jl. Tunjungan, not saved for offline play
 
 const $ = s => document.querySelector(s), track = makeTrack(addKota(addNorth(addDistrict(map, tuguDrop))));
-const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('sbyrush.' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('sbyrush.' + k, JSON.stringify(v)); } catch {} } };
+const SAVE = SAMPLE ? 'sbyrush.sample.' : 'sbyrush.', store = { get(k, d) { try { return JSON.parse(localStorage.getItem(SAVE + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem(SAVE + k, JSON.stringify(v)); } catch {} } };
 const renderer = new THREE.WebGLRenderer({ canvas: $('#view'), antialias: true, powerPreference: 'high-performance' });
 const HAZE = 0xdfe6dc, scene = new THREE.Scene(); scene.background = new THREE.Color(HAZE); scene.fog = new THREE.Fog(HAZE, 90, 290);
-const cam = new THREE.PerspectiveCamera(60, 1, .5, 340);
+const cam = new THREE.PerspectiveCamera(60, 1, .5, REAL ? 900 : 340);
 const hemi = new THREE.HemisphereLight(0xeaf4ff, 0xb09a7c, 2.1); scene.add(hemi); const sun = new THREE.DirectionalLight(0xfff0d2, 2.2); sun.position.set(-60, 90, 35); scene.add(sun);
 { // sky
   const g = new THREE.SphereGeometry(320, 16, 10), p = g.attributes.position, c = [], lo = new THREE.Color(HAZE), hi = new THREE.Color(0x6fb0d6), t = new THREE.Color();
@@ -28,15 +31,15 @@ const hemi = new THREE.HemisphereLight(0xeaf4ff, 0xb09a7c, 2.1); scene.add(hemi)
   g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3));
   const sky = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false })); sky.renderOrder = -1; sky.frustumCulled = false; scene.add(sky); scene.userData.sky = sky;
 }
-const world = buildWorld(scene, track), sky = makeSky(scene, world, hemi, sun), glows = makeGlows(scene), snd = new Sound(store.get('muted', false));
+const world = buildWorld(scene, track), sky = makeSky(scene, world, hemi, sun), glows = makeGlows(scene), snd = new Sound(store.get('muted', false)), real = REAL ? makeReal(scene, world, hemi, sun, renderer, cam) : null;
 
 // vehicle meshes
 const geo = new Map(), geom = (type, tint, player) => { const v = player ? 'p' : Math.floor(tint * 12), k = type + v; if (!geo.has(k)) geo.set(k, MODELS[type](player ? 0 : (v + .5) / 12, player).geometry()); return geo.get(k); };
 // close by a detailed vehicle with a slight gloss, further off the simple one; the detailed ones are made ahead of time, one per frame
 const gloss = new THREE.MeshPhongMaterial({ vertexColors: true, specular: 0x3a3a3a, shininess: 45 }), fine = new Map(), make = (type, v) => { const k = type + v; if (!fine.has(k)) fine.set(k, DETAIL[type](v === 'p' ? 0 : (v + .5) / 12, v === 'p').geometry()); return fine.get(k); };
-let NEAR = 60; const todo = []; for (let v = 0; v < 12; v++) for (const type of ['moto', 'car', 'angkot', 'bus', 'becak']) todo.push([type, v]);
+let NEAR = 60; const todo = [], blank = new THREE.BufferGeometry(); if (!REAL) for (let v = 0; v < 12; v++) for (const type of ['moto', 'car', 'angkot', 'bus', 'becak']) todo.push([type, v]);
 const dress = (o, type, tint, d) => { const v = Math.floor(tint * 12), near = d < (o.userData.near ? NEAR + 6 : NEAR) && (fine.has(type + v) || d < 25); if (near !== o.userData.near) { o.userData.near = near; o.geometry = near ? make(type, v) : geom(type, tint, false); o.material = near ? gloss : world.plain; } };
-const blinkG = {}, blinkM = new THREE.MeshBasicMaterial({ color: 0xffa21f });
+const blinkG = {}, blinkM = new THREE.MeshBasicMaterial({ color: 0xffa21f, visible: !REAL });
 const blinkFor = c => blinkG[c.type + c.l] ??= (() => { const b = new Builder(), y = c.type === 'moto' ? .72 : c.type === 'bus' ? 1.35 : .82; for (const z of [-1, 1]) b.box(.2, .16, .08, c.w / 2 - .05, y, z * c.l / 2, 0xffffff); return b.geometry(); })();
 const live = new Map();
 function place(o, s, x, vx, v, lean, road = 0) { const q = track.on(road, s, x); o.position.set(q.x, q.y || 0, q.z); o.rotation.set(Math.atan(q.up || 0) * (v < 0 ? -1 : 1), Math.atan2(-q.fx, -q.fz) - Math.atan2(vx, Math.max(4, v)) * .8, -vx * lean, 'YXZ'); }
@@ -44,9 +47,9 @@ function syncTraffic() {
   const seen = new Set();
   for (const c of sim.cars) {
     seen.add(c.id); let o = live.get(c.id);
-    if (!o) { o = new THREE.Mesh(geom(c.type, c.tint, false), world.plain); const b = new THREE.Mesh(blinkFor(c), blinkM); b.visible = false; o.add(b); scene.add(o); live.set(c.id, o); }
+    if (!o) { o = new THREE.Mesh(REAL ? blank : geom(c.type, c.tint, false), world.plain); const b = new THREE.Mesh(blinkFor(c), blinkM); b.visible = false; o.add(b); scene.add(o); live.set(c.id, o); }
     place(o, c.s, c.x, c.vx, c.v, c.type === 'moto' ? .09 : 0, c.road);
-    dress(o, c.type, c.tint, Math.hypot(o.position.x - cam.position.x, o.position.z - cam.position.z));
+    if (REAL) { if (!o.userData.done) { o.userData.done = true; dressReal(o, c.type, c.tint, c.l); } const yaw = o.userData.yaw = o.rotation.y, dx = cam.position.x - o.position.x, dz = cam.position.z - o.position.z; o.visible = Math.abs(dx * Math.sin(yaw) + dz * Math.cos(yaw)) > c.l / 2 + 1.3 || Math.abs(dx * Math.cos(yaw) - dz * Math.sin(yaw)) > c.w / 2 + .5 || cam.position.y > o.position.y + 9; face(o, cam); } else dress(o, c.type, c.tint, Math.hypot(o.position.x - cam.position.x, o.position.z - cam.position.z));
     const b = o.children[0]; b.visible = !!c.sig && sim.time * 5 % 1 < .55; b.scale.x = c.sig || 1; 
   }
   for (const [id, o] of live) if (!seen.has(id)) { scene.remove(o); live.delete(id); }
@@ -63,8 +66,9 @@ function syncHazards(dt) {
   const seen = new Set();
   for (const h of sim.hazards) {
     seen.add(h.id); let o = hzLive.get(h.id);
-    if (!o) { o = new THREE.Mesh(h.type === 'ped' ? pedGeo(h.tint, 0) : geom(h.type === 'wrong' ? 'moto' : h.type, h.tint, false), h.type === 'puddle' ? puddleM : world.plain); o.userData.t = 0; scene.add(o); hzLive.set(h.id, o); }
+    if (!o) { o = new THREE.Mesh(REAL && /ped|wrong|cart/.test(h.type) ? blank : h.type === 'ped' ? pedGeo(h.tint, 0) : geom(h.type === 'wrong' ? 'moto' : h.type, h.tint, false), h.type === 'puddle' ? puddleM : world.plain); o.userData.t = 0; scene.add(o); hzLive.set(h.id, o); }
     place(o, h.s, h.x, 0, 9, 0, h.road);
+    if (REAL && (h.type === 'cart' || h.type === 'ped' || h.type === 'wrong')) { if (!o.userData.done) { o.userData.done = true; dressReal(o, h.type, h.tint, h.l); } face(o, cam); if (h.type === 'ped') { o.scale.x = (h.walk ? Math.sign(h.vx) : -h.side * (h.done ? -1 : 1)) || 1; if (h.walk) o.position.y += Math.abs(Math.sin(sim.time * 8)) * .05; } if (h.hit && h.type !== 'ped') { o.userData.t = Math.min(1, o.userData.t + dt * 3); o.rotation.z = -h.side * 1.35 * o.userData.t; } continue; }
     if (h.type === 'wrong') { o.rotation.y += Math.PI; dress(o, 'moto', h.tint, Math.hypot(o.position.x - cam.position.x, o.position.z - cam.position.z)); }
     if (h.type === 'ped') { o.geometry = pedGeo(h.tint, h.walk ? (sim.time * (h.hit ? 5 : 2.6) % 1 < .5 ? 1 : -1) : 0); o.rotation.y += h.walk ? -Math.sign(h.vx) * Math.PI / 2 : h.side * Math.PI / 2 * (h.done ? -1 : 1); }
     else if (h.hit && (h.type === 'cart' || h.type === 'wrong')) { o.userData.t = Math.min(1, o.userData.t + dt * 3); o.rotation.z = -h.side * 1.35 * o.userData.t; o.position.y += .25 * o.userData.t; }
@@ -91,12 +95,20 @@ if (!VEHICLES[key]) key = 'motorbike'; if (!MODES[rules]) rules = 'rush';
 let flow = store.get('traffic', 'normal'), from = null, picked = null; if (!DENSITY[flow]) flow = 'normal'; // traffic level, chosen start, start being picked on the map
 const bestKey = () => (rules === 'rush' ? key : rules + ':' + key) + (flow === 'normal' ? '' : '|' + flow);
 const best = store.get('best', {}), input = { left: false, right: false, brake: false, gas: false };
-const CAM = { bicycle: [6.8, 3.5], motorbike: [7.4, 3.7], car: [10.2, 5], bus: [15.5, 7.6] };
+const CAM = REAL ? { bicycle: [4.8, 2.35], motorbike: [5.1, 2.4], car: [7.8, 3.3], bus: [14, 5.6] } : { bicycle: [6.8, 3.5], motorbike: [7.4, 3.7], car: [10.2, 5], bus: [15.5, 7.6] };
 const START = { rush: 12, invincible: 12, law: 2050 };
-function fresh() { sim = new Sim(track, key, Math.random, from ? from.s : START[rules], { mode: rules, traffic: flow, road: from?.road, clock: [.04, .36, .56, .04][Math.floor(Math.random() * 4)] + Math.random() * .06 }); document.body.dataset.rules = rules; myBlink.geometry = blinkFor({ type: { motorbike: 'moto', bicycle: 'moto', car: 'car', bus: 'bus' }[key], w: sim.p.w, l: sim.p.l }); beam.position.z = -sim.p.l / 2; for (const o of hzLive.values()) scene.remove(o); hzLive.clear(); skyNow = true; me.geometry = make(key, 'p'); me.visible = true; camX = sim.p.x; camV = 0; for (const o of live.values()) scene.remove(o); live.clear(); }
-function show(m) { mode = m; document.body.dataset.mode = m; if (m !== 'play') { snd.quiet(); input.left = input.right = input.brake = input.gas = false; document.querySelectorAll('.pad').forEach(b => b.classList.remove('on')); } }
+function fresh() { sim = new Sim(track, key, Math.random, from ? from.s : SAMPLE ? 6726 : START[rules], { mode: rules, traffic: flow, road: from?.road, clock: [.04, .36, .56, .04][Math.floor(Math.random() * 4)] + Math.random() * .06 }); document.body.dataset.rules = rules; myBlink.geometry = blinkFor({ type: { motorbike: 'moto', bicycle: 'moto', car: 'car', bus: 'bus' }[key], w: sim.p.w, l: sim.p.l }); beam.position.z = -sim.p.l / 2; for (const o of hzLive.values()) scene.remove(o); hzLive.clear(); skyNow = true; if (REAL) dressReal(me, { car: 'mycar', bus: 'mybus' }[key] || key, 0, sim.p.l); else me.geometry = make(key, 'p'); me.visible = true; camX = sim.p.x; camV = 0; for (const o of live.values()) scene.remove(o); live.clear(); }
+function show(m) { mode = m; document.body.dataset.mode = m; if (m !== 'play') { fingers.clear(); snd.quiet(); input.left = input.right = input.brake = input.gas = false; document.querySelectorAll('.pad').forEach(b => b.classList.remove('on')); } }
 let skyNow = true;
-function start() { snd.start(); fresh(); show('play'); hud(true); toast(''); }
+function start() { snd.start(); fresh(); zoomNow = zoomOf(); show('play'); hud(true); toast(hints > 0 && matchMedia('(pointer: coarse)').matches ? 'Pinch to zoom' : ''); if (hints > 0) store.set('hints', --hints); }
+// how far the camera stays back, by vehicle: 1 is the usual distance. Two fingers on the road, or the mouse wheel, change it
+let hints = store.get('hints', 3), zoomNow = 1; const zooms = store.get('zoom', {}), zoomOf = () => zooms[key] || 1, fingers = new Map();
+function zoomBy(k) { zooms[key] = Math.max(.72, Math.min(2.2, 7.4 / CAM[key][1], zoomOf() * k)); hints = 0; }
+{ const c = $('#view'), keep = () => { store.set('zoom', zooms); store.set('hints', hints); }, spread = () => { const [a, b] = [...fingers.values()]; return Math.hypot(a[0] - b[0], a[1] - b[1]); };
+  c.onpointerdown = e => { if (mode !== 'play' || fingers.size > 1 || (e.pointerType === 'mouse')) return; try { c.setPointerCapture(e.pointerId); } catch {} fingers.set(e.pointerId, [e.clientX, e.clientY]); };
+  c.onpointermove = e => { if (!fingers.has(e.pointerId)) return; const two = fingers.size === 2, d0 = two && spread(); fingers.set(e.pointerId, [e.clientX, e.clientY]); if (two && mode === 'play' && d0 > 20) zoomBy(d0 / Math.max(20, spread())); };
+  c.onpointerup = c.onpointercancel = c.onlostpointercapture = e => { if (fingers.delete(e.pointerId) && fingers.size === 1) keep(); };
+  let t; c.addEventListener('wheel', e => { if (mode !== 'play') return; e.preventDefault(); zoomBy(Math.exp(e.deltaY * .001)); clearTimeout(t); t = setTimeout(keep, 300); }, { passive: false }); }
 function menu() { fresh(); show('menu'); drawMenu(); }
 function finish() { const bk = bestKey(), old = best[bk] || 0, rec = sim.score > old; if (rec) { best[bk] = sim.score; store.set('best', best); }
   $('#end-title').textContent = rec && old ? 'New best score' : !sim.over ? 'Drive finished' : sim.law ? 'Licence revoked' : 'Too much damage'; $('#end-score').textContent = sim.score.toLocaleString('en');
@@ -182,9 +194,12 @@ let toastT; function toast(t, bad) { const e = $('#toast'); e.textContent = t; e
 function resize() { const w = innerWidth, h = innerHeight; renderer.setPixelRatio(ratio); renderer.setSize(w, h, false); cam.aspect = w / h; cam.fov = w < h ? 66 : 50; cam.updateProjectionMatrix(); }
 let ratio = Math.min(devicePixelRatio || 1, 2.5), slow = 0; addEventListener('resize', resize); resize();
 const look = new THREE.Vector3(), CHOICES = choices(track), eye = { road: 0, x: 0, z: 0, fx: 0, fz: 0, set: false };
+// sample only: shadows, and brake lights that flare up and shine on the road
+function lightsOnRoad(p, dt) { real.begin(); const one = (o, v, w, l) => { const u = o.userData, a = (v - (u.v ?? v)) / Math.max(dt, .004); u.v = v; u.b = (u.b ?? .4) + (((a < -.6 || v < 1 ? 1 : .38) - (u.b ?? .4)) * Math.min(1, dt * 7)); if (o.visible) real.under(o, u.yaw, w, u.flat ? Math.min(l, .7) : l, u.b, cam); }; for (const c of sim.cars) { const o = live.get(c.id); if (o) one(o, c.v, c.w, c.l); } one(me, p.v, p.w, p.l); for (const h of sim.hazards) { const o = hzLive.get(h.id); if (o && h.type !== 'puddle' && h.type !== 'pothole') real.under(o, o.rotation.y, h.type === 'cart' ? 1.8 : .5, h.type === 'cart' ? 1 : .5, 0); } }
 function draw(dt) {
   const p = sim.p; syncTraffic(); syncHazards(dt); syncSignals();
   place(me, p.s, p.x, p.vx, p.v, p.w < 1 ? .075 : .012, p.road);
+  if (REAL) { me.userData.yaw = me.rotation.y; face(me, cam); beam.visible = false; }
   myBlink.visible = sim.law && !!sim.signal && sim.time * 5 % 1 < .55; myBlink.scale.x = sim.signal || 1;
   me.visible = sim.over || sim.inv <= 0 || sim.time * 9 % 1 < .62;
   if (sim.over) { endT += dt; if (p.w < 1 && !sim.law) me.rotation.z = Math.min(1.35, endT * 4); }
@@ -193,7 +208,7 @@ function draw(dt) {
     menuT += dt; const q = track.on(p.road, p.s, p.x), a = Math.atan2(-q.fx, -q.fz) + .65 + Math.sin(menuT * .25) * .45, r = { bicycle: 4.6, motorbike: 4.8, car: 8, bus: 15 }[key] * (cam.aspect < 1 ? 1.12 : 1);
     cam.position.set(q.x + Math.sin(a) * r, r * .27 + .7, q.z + Math.cos(a) * r); cam.lookAt(q.x, cam.aspect < 1 ? -r * .2 : .8, q.z);
   } else {
-    const [back, up] = CAM[key]; 
+    const near = zoomNow += (zoomOf() - zoomNow) * Math.min(1, 12 * dt), [back, up] = CAM[key].map(v => v * near);
     // The camera trails on the road the player came along. When that road changes, the view eases over instead of jumping.
     if (eye.sim !== sim) Object.assign(eye, { sim, set: false, road: p.road, x: 0, z: 0, fx: 0, fz: 0 });
     const from = eye.road, end = track.roads[from], road = p.road || (end?.into && end.into(p.s) < end.L + 34 && end.into(p.s) > 0 ? from : 0), off = road && !p.road ? track.roads[road].cb : 0, was = eye.set && road !== from;
@@ -205,11 +220,13 @@ function draw(dt) {
     shake = Math.max(0, shake - dt * 2.2);
     cam.position.set(c.x + (Math.random() - .5) * shake * .5, cy + lift + (Math.random() - .5) * shake * .4, c.z); cam.lookAt(look.set(f.x, fy + .6, f.z));
   }
-  sky.update(dt, sim.clock, sim.wet, sim.raining, cam.position, Math.atan2(cam.position.x - me.position.x, cam.position.z - me.position.z), p.v, skyNow); skyNow = false;
-  const gl = sky.now.glow; beam.material.opacity = gl * .55; beam.visible = gl > .05; glows.begin();
-  if (gl > .05) { const tail = (o, w, y, l) => { const xs = w < 1.3 ? [0] : [-w / 2 + .25, w / 2 - .25]; for (const x of xs) glows.add(o, x, y, l / 2 + .12, w < 1 ? .8 : 1.1, 0xff2a18, gl); };
-    for (const c of sim.cars) { const o = live.get(c.id); if (o && c.s > p.s - 12) { tail(o, c.w, c.type === 'moto' ? .62 : c.type === 'bus' ? 1 : .68, c.l); } } if (me.visible) tail(me, p.w, p.w < 1 ? .64 : p.w > 2 ? 1 : .68, p.l);
-    for (const h of sim.hazards) if (h.type === 'wrong' && !h.hit) { const o = hzLive.get(h.id); if (o) { const r = o.rotation.y; o.rotation.y -= Math.PI; glows.add(o, 0, .95, 1.1, 2.2, 0xfff1cc, gl); o.rotation.y = r; } } }
+  sky.update(dt, sim.clock, sim.wet, sim.raining, cam.position, Math.atan2(cam.position.x - me.position.x, cam.position.z - me.position.z), p.v, skyNow); skyNow = false; if (REAL) real.light(sky.now);
+  const gl = sky.now.glow; beam.material.opacity = gl * .55; beam.visible = gl > .05 && !REAL; glows.begin(); if (REAL) lightsOnRoad(p, dt);
+  if (gl > .05) { const tail = (o, w, y, l) => { const xs = w < 1.3 ? [0] : [-w / 2 + .25, w / 2 - .25]; for (const x of xs) REAL ? o.visible && glows.add(o, x, o.userData.lamp || y, o.userData.flat ? .08 : l / 2 + .12, w < 1 ? .42 : .7, 0xff2a18, gl * (.3 + .7 * (o.userData.b ?? .4))) : glows.add(o, x, y, l / 2 + .12, w < 1 ? .8 : 1.1, 0xff2a18, gl); };
+    for (const c of sim.cars) { const o = live.get(c.id); if (o && c.s > p.s - 12) { tail(o, c.w, c.type === 'moto' ? .62 : c.type === 'bus' ? 1 : .68, c.l); } } if (REAL) { const wink = (o, w, y, l) => { const b = o.children[0]; if (o.visible && b?.visible) glows.add(o, (w / 2 - .1) * b.scale.x, y, o.userData.flat ? .1 : l / 2 + .14, w < 1.3 ? .5 : .75, 0xff9a20, 1); }; for (const c of sim.cars) { const o = live.get(c.id); if (o) wink(o, c.w, c.type === 'bus' ? 1.1 : .8, c.l); } wink(me, p.w, p.w > 2 ? 1.1 : .8, p.l); }
+    if (me.visible) tail(me, p.w, p.w < 1 ? .64 : p.w > 2 ? 1 : .68, p.l);
+    for (const h of sim.hazards) if (h.type === 'wrong' && !h.hit) { const o = hzLive.get(h.id); if (o && REAL) glows.add(o, 0, .7, .12, .95, 0xfff1cc, gl * .7); else if (o) { const r = o.rotation.y; o.rotation.y -= Math.PI; glows.add(o, 0, .95, 1.1, 2.2, 0xfff1cc, gl); o.rotation.y = r; } } }
+  if (REAL) real.end(cam, glows);
   glows.end();
   scene.userData.sky.position.copy(cam.position); world.cull(cam.position); parked.update(cam); if (todo.length) make(...todo.shift()); renderer.render(scene, cam);
 }
@@ -237,7 +254,8 @@ function frame(now) {
 from = maps.startFrom(store.get('start', null)); mute(snd.muted); menu(); requestAnimationFrame(frame);
 // offline install
 const alone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
-if ('serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js').then(() => navigator.serviceWorker.ready).then(() => { $('#offline').textContent = 'Ready to play offline'; if (!alone && /iPhone|iPad/.test(navigator.userAgent)) $('#offline').textContent += '. To install: Share, then Add to Home Screen'; }).catch(() => {});
+if (REAL) { const b = $('#play'), t = b.textContent; b.disabled = true; b.textContent = 'Loading pictures'; ready.then(() => { b.disabled = false; b.textContent = t; }); }
+if (!SAMPLE && 'serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js').then(() => navigator.serviceWorker.ready).then(() => { $('#offline').textContent = 'Ready to play offline'; if (!alone && /iPhone|iPad/.test(navigator.userAgent)) $('#offline').textContent += '. To install: Share, then Add to Home Screen'; }).catch(() => {});
 let prompt; addEventListener('beforeinstallprompt', e => { e.preventDefault(); prompt = e; $('#install').hidden = false; }); $('#install').onclick = async () => { prompt?.prompt(); await prompt?.userChoice; prompt = null; $('#install').hidden = true; }; addEventListener('appinstalled', () => $('#install').hidden = true);
  $('#loading').remove();
-window.game = { get sim() { return sim; }, get mode() { return mode; }, input, renderer, tick, draw, start, hud, setStart, get from() { return from; }, track, setKey(k, r) { key = k; if (r) rules = r; menu(); }, jump(s, o) { sim = new Sim(track, key, Math.random, s, { mode: rules, traffic: flow, ...o }); skyNow = true; }, get snd() { return snd; }, scene, maps, openMap };
+window.game = { camera: cam, get sim() { return sim; }, get mode() { return mode; }, input, renderer, tick, draw, start, hud, setStart, get from() { return from; }, track, setKey(k, r) { key = k; if (r) rules = r; menu(); }, jump(s, o) { sim = new Sim(track, key, Math.random, s, { mode: rules, traffic: flow, ...o }); skyNow = true; }, get snd() { return snd; }, scene, maps, openMap };

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { Builder, MODELS, park } from './models.js';
-import { LANDMARKS, SIGNS, landmarkPose, landmarkGeometry } from './landmarks.js';
+import { Builder, MODELS, park, CUTS } from './models.js';
+import { LANDMARKS, SIGNS, landmarkPose, landmarkBuilder } from './landmarks.js';
 import { buildMall, inMall } from './mall.js';
 import { buildPlazas } from './plazas.js';
 import { flyover } from './flyover.js';
@@ -9,6 +9,9 @@ import { makeTugu } from './tugu.js';
 import { makeKotaLama } from './kota.js';
 import { makeSplit } from './split.js';
 import { makeJunction, choices } from './junction.js';
+import { surfaces, groundLook, inStreet, kerbSpot, cleared, buildReal, rowWalls, addRows } from './real.js';
+import { picMark } from './real-marks.js';
+const REAL = typeof __REAL__ !== 'undefined' && __REAL__; // the realistic sample, see real.js
 const rng = seed => () => (seed = seed * 16807 % 2147483647) / 2147483647;
 function canvasTexture(w, h, draw, repeat = true) {
   const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h);
@@ -62,7 +65,7 @@ export function buildWorld(scene, track) {
   const spots = LANDMARKS.map(l => ({ l, q: landmarkPose(track, l) }));
   const taken = f => spots.some(({ l, q }) => { const inR = (x, z) => { const dx = x - q.x, dz = z - q.z, v = dx * q.zx + dz * q.zz, u = dx * q.zz - dz * q.zx; return Math.abs(u) < l.w / 2 + 2 && v < l.back && v > -l.d - 2; }; for (let i = 1; i < f.length; i += 2) { const j = i + 2 < f.length ? i + 2 : 1; for (let k = 0; k < 6; k++) if (inR((f[i] + (f[j] - f[i]) * k / 6) / 10, (f[i + 1] + (f[j + 1] - f[i + 1]) * k / 6) / 10)) return true; } return false; });
   const markM = new THREE.MeshBasicMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-  const add = (b, mat, uv) => { if (b.empty) return; const o = new THREE.Mesh(b.geometry(uv), mat); o.matrixAutoUpdate = false; scene.add(o); chunks.push(o); };
+  const add = (b, mat, uv) => { if (REAL && mat === plain) for (const s of surfaces(b)) add(s.b, s.mat, true); if (b.empty) return; const o = new THREE.Mesh(b.geometry(uv), mat); o.matrixAutoUpdate = false; scene.add(o); chunks.push(o); };
   const flatPoly = (b, f, y, c) => {
     const pts = []; for (let i = 0; i < f.length; i += 2) pts.push(new THREE.Vector2(f[i] / 10, f[i + 1] / 10));
     const v = pts.map(p => [p.x, y, p.y]);
@@ -72,7 +75,7 @@ export function buildWorld(scene, track) {
     }
   };
   // ground, parks, rivers, side streets
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(9000, 9000).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0xb8b7a0 })); ground.position.y = -.24; scene.add(ground);
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(9000, 9000).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0xb8b7a0 })); ground.position.y = -.24; if (REAL) groundLook(ground); scene.add(ground);
   const land = new Builder();
   for (const p of m.parks) flatPoly(land, p, -.19, 0x7fa95c);
   for (const p of m.water) flatPoly(land, p, -.16, 0x6f9296);
@@ -111,6 +114,7 @@ export function buildWorld(scene, track) {
         Q(h + w, h + w + .02, h2 + w2, h2 + w2 + .02, .17, -.24, 0xa39885);
         // street trees and lamps
         const front = LANDMARKS.some(l => l.side === s && Math.abs(i * track.ds - l.s) < l.w / 2 + 14 + (i * track.ds < l.s ? 22 : 0));
+        if (REAL && inStreet(track, i * track.ds)) { kerbSpot(track, i, s, h, w, front, R); continue; }
         if (!front && w > 2.7 && i % 5 === (s > 0 ? 0 : 2) && R() < .82) {
           const [x, , z] = at(i, s * (h + w - .9), 0), H = 2.6 + R() * 1.2, r = R(), leaf = r < .1 ? 0xe9a3b4 : r < .17 ? 0xeecb52 : [0x5d8f45, 0x4f8240, 0x6d9a4c][Math.floor(R() * 3)];
           const T = H + 1.6, a = r * 40; furn.cyl(.2, T, x, .15, z, 0x6d5a45, 7, .13).box(1, .06, 1, x, .17, z, 0x5d4c3b);
@@ -118,10 +122,10 @@ export function buildWorld(scene, track) {
         } else if (!front && w > 2.4 && i % 5 === 3 && R() < .4) { // parked motorbikes against the shop fronts
           for (let k = 0, n = 2 + Math.floor(R() * 3); k < n; k++) { const q = track.pose((i + .3 * k) * track.ds, s * (h + w - 1.05)); park((R()), q.x, .17, q.z, Math.atan2(-q.fx, -q.fz) - s * 1.35); }
         } else if (!front && w > 2.4 && i % 5 === 1 && R() < .34) { const q = track.pose((i + R()) * track.ds, s * (h + 1 + R() * (w - 1.6))); furn.append(MODELS.stander(R(), R() < .6 ? .7 : 0), q.x, .17, q.z, Math.atan2(-q.fx, -q.fz) + (R() < .5 ? 0 : Math.PI));
-        } else if (!front && w > 2.4 && i % 15 === 4) { const [x, , z] = at(i, s * (h + .75), 0); if (R() < .5) { furn.cyl(.48, .55, x, .17, z, 0xd8d2c4, 10, .6).crown(.55, x, .95, z, 0x5c9446, .8); for (let k = 0; k < 4; k++) furn.box(.16, .16, .16, x + Math.cos(k * 1.7) * .4, 1.1 + k % 2 * .15, z + Math.sin(k * 1.7) * .4, [0xe0503a, 0xf0c23b][k % 2]); } else furn.box(.5, .85, .5, x, .17, z, 0x2f7d54, { tw: .56, tl: .56 }).box(.6, .12, .6, x, 1.02, z, 0x24613f);
+        } else if (!front && w > 2.4 && i % 15 === 4) { const [x, , z] = at(i, s * (h + .75), 0); if (REAL) furn.cut(R() < .7 ? 'planter' : 'bin', x, .17, z); else if (R() < .5) { furn.cyl(.48, .55, x, .17, z, 0xd8d2c4, 10, .6).crown(.55, x, .95, z, 0x5c9446, .8); for (let k = 0; k < 4; k++) furn.box(.16, .16, .16, x + Math.cos(k * 1.7) * .4, 1.1 + k % 2 * .15, z + Math.sin(k * 1.7) * .4, [0xe0503a, 0xf0c23b][k % 2]); } else furn.box(.5, .85, .5, x, .17, z, 0x2f7d54, { tw: .56, tl: .56 }).box(.6, .12, .6, x, 1.02, z, 0x24613f);
         } else if (w > 2.2 && i % 14 === (s > 0 ? 7 : 0)) {
           const [x, , z] = at(i, s * (h + .7), 0), [a, , b] = at(i, s * (h - .8), 0);
-          furn.box(.14, 7, .14, x, .15, z, 0x5a6b66).quad([x, 7.1, z], [a, 7.35, b], [a, 7.45, b], [x, 7.25, z], 0x5a6b66).quad([x, 7.25, z], [a, 7.45, b], [a, 7.35, b], [x, 7.1, z], 0x5a6b66); bulbs.box(.5, .12, .5, a, 7.3, b, 0xffffff); const [px, , pz] = at(i, s * (h - 2.4), 0); furn.cyl(.17, .7, x, .15, z, 0x3f4e4a, 8, .12); pool.quad([px - 6, .03, pz + 6], [px + 6, .03, pz + 6], [px + 6, .03, pz - 6], [px - 6, .03, pz - 6], 0xffffff, [0, 0, 1, 1]);
+          if (REAL) furn.lamp(bulbs, x, z, a, b); else { furn.box(.14, 7, .14, x, .15, z, 0x5a6b66).quad([x, 7.1, z], [a, 7.35, b], [a, 7.45, b], [x, 7.25, z], 0x5a6b66).quad([x, 7.25, z], [a, 7.45, b], [a, 7.35, b], [x, 7.1, z], 0x5a6b66); bulbs.box(.5, .12, .5, a, 7.3, b, 0xffffff); } const [px, , pz] = at(i, s * (h - 2.4), 0); furn.cyl(.17, .7, x, .15, z, 0x3f4e4a, 8, .12); pool.quad([px - 6, .03, pz + 6], [px + 6, .03, pz + 6], [px + 6, .03, pz - 6], [px - 6, .03, pz - 6], 0xffffff, [0, 0, 1, 1]);
         }
       }
       // lane lines
@@ -139,9 +143,9 @@ export function buildWorld(scene, track) {
       for (const e of [1, 8.6]) for (const d of [-1, 1]) if (!track.isOpen(s + e, d)) for (let k = 0; k < 3; k++) { const q = track.pose(s + e + (e < 5 ? -k : k) * 1.3, d * (track.hw(s + e) + .55)); if (d > 0 ? junction.side(s + e) : fly.has(s + e) || covers(q.x, q.z)) continue; c.cyl(.12, .75, q.x, .15, q.z, 0x2b3032, 8).cyl(.125, .14, q.x, .66, q.z, 0xf4c430, 8).ball(.13, q.x, .93, q.z, 0x2b3032); } }
     add(b, markM); add(c, plain); }
   // the Tunjungan Plaza complex
-  for (const make of [buildMall, ...buildPlazas(track)]) { const g = new Builder(), w = new Builder(), { b, signs, centre, radius } = make({ wall: w, glass: g, sign: signMesh }); const n0 = chunks.length; add(b, plain); add(w, wallM, true); add(g, glassM, true); for (const o of signs) { scene.add(o); chunks.push(o); } for (const o of chunks.slice(n0)) { o.userData.c = new THREE.Vector3(centre[0], 0, centre[1]); o.userData.r = radius; } }
+  for (const make of [buildMall, ...buildPlazas(track)]) { const g = new Builder(), w = new Builder(), { b, signs, centre, radius } = make({ wall: w, glass: g, sign: signMesh, add }); const n0 = chunks.length; add(b, plain); add(w, wallM, true); add(g, glassM, true); for (const o of signs) { scene.add(o); chunks.push(o); } for (const o of chunks.slice(n0)) { o.userData.c = new THREE.Vector3(centre[0], 0, centre[1]); o.userData.r = radius; } }
   // landmarks
-  for (const { l, q } of spots) { const o = new THREE.Mesh(landmarkGeometry(l), plain); o.position.set(q.x, 0, q.z); o.rotation.y = q.yaw; scene.add(o); chunks.push(o); o.userData.c = new THREE.Vector3(q.x, 0, q.z); o.userData.r = l.w; for (const [t, x, y, z, w, h, fg, bg] of SIGNS[l.name] || []) o.add(signMesh(t, w, h, [x, y, z], 0, fg, bg)); }
+  for (const { l, q } of spots) { const lb = landmarkBuilder(l), looks = REAL ? surfaces(lb) : [], o = new THREE.Mesh(lb.geometry(), plain); for (const s of looks) o.add(new THREE.Mesh(s.b.geometry(true), s.mat)); for (const c of lb.cuts || []) { const [x, z] = q.at(c.x, c.z); CUTS.push({ ...c, x, z }); } o.position.set(q.x, 0, q.z); o.rotation.y = q.yaw; scene.add(o); chunks.push(o); o.userData.c = new THREE.Vector3(q.x, 0, q.z); o.userData.r = l.w; if (REAL) picMark(l.name, q, add); for (const [t, x, y, z, w, h, fg, bg] of SIGNS[l.name] || []) o.add(signMesh(t, w, h, [x, y, z], 0, fg, bg)); }
   // chevron boards on the outside of sharp bends
   { const b = new Builder(); let lastS = -99;
     for (let i = 0; i < m.n; i++) {
@@ -155,6 +159,7 @@ export function buildWorld(scene, track) {
     } add(b, plain); }
   // awnings, hanging signs, air conditioners and a cornice on fronts that face the road
   const streetPts = []; for (let i = 0; i < m.n; i += 3) streetPts.push([m.x[i], m.z[i], m.hw[i]]); for (const r of [track.north, track.kota]) for (let u = 0; u < r.L; u += 4) { const q = r.pose(r.s0 + u); streetPts.push([q.x, q.z, r.hw]); }
+  const facing = (a, b, l) => { const nx = (a[1] - b[1]) / -l, nz = (a[0] - b[0]) / l, mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2; return streetPts.some(v => { const x = v[0] - mx, z = v[1] - mz, d = Math.hypot(x, z); return d < v[2] + 26 && (x * nx + z * nz) / d > .5; }); };
   const dress = (B, a, b, l, H, g, r) => {
     const tx = (a[0] - b[0]) / l, tz = (a[1] - b[1]) / l, nx = -tz, nz = tx, mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2; let d = 1e9, k; for (const v of streetPts) { const q = (v[0] - mx) ** 2 + (v[1] - mz) ** 2; if (q < d) { d = q; k = v; } }
     d = Math.sqrt(d); const gap = d - k[2]; if (gap < 2.2 || gap > 16 || ((k[0] - mx) * nx + (k[1] - mz) * nz) / d < .55) return;
@@ -167,16 +172,16 @@ export function buildWorld(scene, track) {
   };
   // real building outlines, raised to their mapped or estimated height
   for (const f of m.bld) {
-    if (taken(f)) continue; { let x = 0, z = 0, n = 0; for (let i = 1; i < f.length; i += 2, n++) { x += f[i] / 10; z += f[i + 1] / 10; } if (inMall(x / n, z / n)) continue; }
+    if (taken(f) || (REAL && cleared(track, LANDMARKS, f))) continue; { let x = 0, z = 0, n = 0; for (let i = 1; i < f.length; i += 2, n++) { x += f[i] / 10; z += f[i + 1] / 10; } if (inMall(x / n, z / n)) continue; }
     const H = fly.under(f) ? Math.min(3.9, f[0] / 10) : f[0] / 10, p = []; let cx = 0, cz = 0; for (let i = 1; i < f.length; i += 2) { p.push([f[i] / 10, f[i + 1] / 10]); cx += f[i] / 10; cz += f[i + 1] / 10; }
     cx /= p.length; cz /= p.length; const c = cell(cx, cz), r = rng(Math.abs(Math.round(cx * 31 + cz * 17)) + 7), tint = H > 24 ? GLASS[Math.floor(r() * 4)] : WALL[Math.floor(r() * WALL.length)], off = Math.floor(r() * 8) / 8, g = Math.min(3.6, H);
-    const floors = Math.max(1, Math.round((H - g) / 3.4));
-    p.forEach((a, i) => {
+    const floors = Math.max(1, Math.round((H - g) / 3.4)); let tiled;
+    if (REAL) tiled = rowWalls(c, p, H, r, facing); else p.forEach((a, i) => {
       const b = p[(i + 1) % p.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]), bays = Math.max(1, Math.round(l / 3.4));
       c.shop.quad([b[0], -.24, b[1]], [a[0], -.24, a[1]], [a[0], g, a[1]], [b[0], g, b[1]], tint, [off, 0, off + Math.max(1, Math.round(l / 4)) / 8, 1]); if (H < 26 && l > 5) dress(c.plain, a, b, l, H, g, r);
       if (H > g + .5) (H > 24 ? c.glass : c.wall).quad([b[0], g, b[1]], [a[0], g, a[1]], [a[0], H, a[1]], [b[0], H, b[1]], tint, [0, 0, bays, floors]);
     });
-    const tile = H < 10 && r() < .7;
+    const tile = REAL ? tiled : H < 10 && r() < .7;
     if (tile && p.length === 4) { const top = [cx, H + 1.8 + r(), cz], rc = ROOF[Math.floor(r() * 4)]; p.forEach((a, i) => { const b = p[(i + 1) % 4]; c.plain.tri([b[0], H, b[1]], [a[0], H, a[1]], top, rc); }); }
     else {
       const before = c.plain, pts = p.map(q => new THREE.Vector2(...q)), rc = tile ? ROOF[Math.floor(r() * 4)] : 0xa9a79f;
@@ -184,7 +189,8 @@ export function buildWorld(scene, track) {
       if (H > 12) before.box(3, 1.8, 3, cx, H, cz, 0xc9c6bb);
     }
   }
-  for (const c of cells.values()) { add(c.plain, plain); add(c.wall, wallM, true); add(c.glass, glassM, true); add(c.shop, shopM, true); }
+  for (const c of cells.values()) { add(c.plain, plain); add(c.wall, wallM, true); add(c.glass, glassM, true); add(c.shop, shopM, true); if (REAL) addRows(c, add); }
+  if (REAL) buildReal(scene, track, LANDMARKS, (g, mat) => { const o = new THREE.Mesh(g, mat); o.matrixAutoUpdate = false; if (mat.blending === THREE.AdditiveBlending) o.renderOrder = 1; scene.add(o); chunks.push(o); });
   // green street-name signs over the road
   for (const [q, w, name] of [...m.sec.map(([i, name]) => [track.pose(i * track.ds + 34), track.hw(i * track.ds + 34), name]), ...[track.north, track.kota].flatMap(N => N.names.map(([u, name]) => [N.pose(N.s0 + u), N.hw, name]))]) {
     const h = w + .5, b = new Builder();
@@ -203,5 +209,6 @@ export function buildWorld(scene, track) {
     g.position.set(q.x, q.y || 0, q.z); g.rotation.y = Math.atan2(-q.fx, -q.fz); scene.add(g); chunks.push(g); g.userData.c = new THREE.Vector3(q.x, 0, q.z); }
   }
   const v = new THREE.Vector3();
-  return { split, plain, roadM, walkM, glassM, markM, wallM, shopM, bulbM, poolM, pools, cull(cam) { for (const o of chunks) { const c = o.userData.c || o.geometry.boundingSphere.center, r = o.userData.c ? o.userData.r || 12 : o.geometry.boundingSphere.radius; o.visible = v.copy(c).sub(cam).length() - r < 300; } } };
+  let still; // the city never moves: in the sample it is only looked through again after 4 metres
+  return { split, plain, roadM, walkM, glassM, markM, wallM, shopM, bulbM, poolM, pools, cull(cam) { if (REAL) { if (!still) for (const o of chunks) { o.updateMatrixWorld(true); o.updateMatrixWorld = () => {}; } if (still && still.distanceToSquared(cam) < 16) return; still = (still || new THREE.Vector3()).copy(cam); } for (const o of chunks) { const c = o.userData.c || o.geometry.boundingSphere.center, r = o.userData.c ? o.userData.r || 12 : o.geometry.boundingSphere.radius; o.visible = v.copy(c).sub(cam).length() - r < 300; } } };
 }

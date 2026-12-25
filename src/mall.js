@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { Builder } from './models.js';
 import MALL from './mall.json';
 import PLAZA from './plazas.json';
+import { picTunjunganPlaza } from './real-marks.js';
+const REAL = typeof __REAL__ !== 'undefined' && __REAL__; // the realistic sample, see real.js
 // The Tunjungan Plaza complex: real outline and tower heights from OpenStreetMap, simplified fronts.
 export const pairs = f => { const p = []; for (let i = 0; i < f.length; i += 2) p.push([f[i], f[i + 1]]); return p; };
 export const mallRings = [MALL.outer, ...MALL.towers.map(t => t.p), PLAZA.surabaya, PLAZA.grand];
@@ -18,9 +20,10 @@ export const panels = (b, e, y0, y1, w, h, o, c) => { const n = Math.max(1, Math
 const fins = (b, e, y0, y1, gap, c) => { for (let u = gap / 2; u < e.l; u += gap) { rect(b, e, u - .28, u + .28, y0, y1, .5, c); b.quad(e.at(u + .28, y0, .5), e.at(u + .28, y0, 0), e.at(u + .28, y1, 0), e.at(u + .28, y1, .5), c); b.quad(e.at(u - .28, y0, 0), e.at(u - .28, y0, .5), e.at(u - .28, y1, .5), e.at(u - .28, y1, 0), c); } };
 export function lid(b, p, y, c) { const v = p.map(q => new THREE.Vector2(...q)); for (const [i, j, k] of THREE.ShapeUtils.triangulateShape(v, [])) { const A = p[i], B = p[j], C = p[k], cr = (B[0] - A[0]) * (C[1] - A[1]) - (B[1] - A[1]) * (C[0] - A[0]), q = s => [s[0], y, s[1]]; cr > 0 ? b.tri(q(A), q(C), q(B), c) : b.tri(q(A), q(B), q(C), c); } }
 
-export function buildMall({ wall, glass, sign }) {
+export function buildMall({ wall, glass, sign, add }) {
   const b = new Builder(), T = 28, w = wall, white = 0xf1efe9, signs = [];
   const front = [];
+  if (REAL) { picTunjunganPlaza(add, edges(OUT), e => (e.z < -290 && e.x > -372 && e.x < -212 && e.nz < 0) || (e.x <= -372 && e.x > -410 && e.z < -360) || (e.x > -226 && e.nx > .3), MALL.towers.map(t => ({ p: pairs(t.p), h: t.h, style: t.style }))); lid(b, OUT, 27.8, 0x6d6663); for (const t of MALL.towers) lid(b, pairs(t.p), t.h - .2, 0x6d6663); return { b, signs, centre: [-300, -240], radius: 260 }; }
   for (const e of edges(OUT)) {
     const embong = e.z < -290 && e.x > -372 && e.x < -212 && e.nz < 0, corner = e.x <= -372 && e.x > -410 && e.z < -360, east = e.x > -226 && e.nx > .3 && !embong, bays = Math.max(1, Math.round(e.l / 3.4));
     if (embong) { // curved lilac front, dark lattice block, ribbed parking decks above

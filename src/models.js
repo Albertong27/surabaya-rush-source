@@ -1,7 +1,15 @@
 import * as THREE from 'three';
+const REAL = typeof __REAL__ !== 'undefined' && __REAL__; // the realistic sample, see real.js
+// The sample shows trees, people, lamps and parked motorbikes as pictures. The places that build them stay the same: this file
+// notes down where they stand (n: picture, k: size, yaw: fixed direction, otherwise it turns to the camera) and real.js draws them.
+export const CUTS = [];
+const TRUNK = new Set([0x6d5a45, 0x655442]), PEOPLE = ['person-woman', 'person-man', 'person-woman-2', 'person-man', 'person-vendor', 'person-woman', 'person-woman-2'], chance = (x, z) => { const v = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453; return v - Math.floor(v); };
 // Collects coloured shapes into one geometry, so each vehicle is a single draw call.
 export class Builder {
   constructor() { this.pos = []; this.nor = []; this.col = []; this.uv = []; }
+  cut(n, x, y, z, k = 1, yaw) { const c = { n, x, y, z, k, yaw }; (this.cuts || CUTS).push(c); return c; }
+  // a street lamp at x, z with its arm towards ax, az; the light itself goes into bulbs
+  lamp(bulbs, x, z, ax, az, y = .15) { const l = Math.hypot(ax - x, az - z) || 1, dx = (ax - x) / l, dz = (az - z) / l, c = this.cut('lamp-road', x, y, z, 1, Math.atan2(dz, -dx)); c.hx = x + dx * 1.95; c.hz = z + dz * 1.95; bulbs.box(.4, .05, .4, c.hx, y + 7.12, c.hz, 0xffffff); }
   tri(a, b, c, color, uvs) {
     const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
     let n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
@@ -42,6 +50,7 @@ export class Builder {
     return this;
   }
   cyl(r, h, x, y, z, color, n = 8, r2 = r) {
+    if (REAL && TRUNK.has(color)) { const t = chance(x, z), old = color === 0x655442 || (r > .25 && t < .45); this.tree = this.cut(old ? 'tree-shade' : t > .8 ? 'tree-tabebuya' : 'tree-street', x, old ? y - .4 : y, z, old ? (h + 3.2) / 10 : (h + 3.2) / 8.5 * (.92 + t * .2)); return this; }
     const P = (i, q, e) => { const a = i / n * Math.PI * 2; return [x + Math.sin(a) * q, e, z + Math.cos(a) * q]; };
     for (let i = 0; i < n; i++) { this.quad(P(i, r, y), P(i + 1, r, y), P(i + 1, r2, y + h), P(i, r2, y + h), color); this.tri([x, y + h, z], P(i, r2, y + h), P(i + 1, r2, y + h), color); }
     return this;
@@ -55,8 +64,10 @@ export class Builder {
   shadow(w, l) { return this.quadFlat(w, l, .035, 0x34373a); }
   quadFlat(w, l, y, c) { const a = w / 2, b = l / 2; this.quad([-a, y, b], [a, y, b], [a, y, -b], [-a, y, -b], c); return this; }
   // copy another builder in, turned by yaw
-  append(o, x, y, z, yaw = 0) { const c = Math.cos(yaw), s = Math.sin(yaw); for (let i = 0; i < o.pos.length; i += 3) { const [a, b, d, e, f, g] = [o.pos[i], o.pos[i + 1], o.pos[i + 2], o.nor[i], o.nor[i + 1], o.nor[i + 2]]; this.pos.push(x + a * c + d * s, y + b, z - a * s + d * c); this.nor.push(e * c + g * s, f, -e * s + g * c); this.col.push(o.col[i], o.col[i + 1], o.col[i + 2]); this.uv.push(0, 0); } return this; }
-  crown(r, x, y, z, color, sy = 1) { const g = new THREE.IcosahedronGeometry(r, 1).attributes.position; for (let i = 0; i < g.count; i += 3) this.tri(...[0, 1, 2].map(k => { const X = g.getX(i + k), Y = g.getY(i + k), Z = g.getZ(i + k), w = 1 + .13 * Math.sin(X * 5.1 + Y * 3.7 + Z * 4.3 + x); return [x + X * w, y + Y * sy * w, z + Z * w]; }), color); return this; }
+  append(o, x, y, z, yaw = 0) { if (REAL && o.who != null) { this.cut(PEOPLE[Math.floor(chance(x, z) * PEOPLE.length)], x, y, z, .95 + o.who * .08); return this; } const c = Math.cos(yaw), s = Math.sin(yaw); for (let i = 0; i < o.pos.length; i += 3) { const [a, b, d, e, f, g] = [o.pos[i], o.pos[i + 1], o.pos[i + 2], o.nor[i], o.nor[i + 1], o.nor[i + 2]]; this.pos.push(x + a * c + d * s, y + b, z - a * s + d * c); this.nor.push(e * c + g * s, f, -e * s + g * c); this.col.push(o.col[i], o.col[i + 1], o.col[i + 2]); this.uv.push(0, 0); } return this; }
+  crown(r, x, y, z, color, sy = 1) {
+    if (REAL) { const t = this.tree; if (t && Math.hypot(t.x - x, t.z - z) < 4 && y > t.y + 2) { if (color === 0xe9a3b4) t.n = 'tree-tabebuya'; return this; } if (y < 1.3) { this.cut('bush', x, Math.max(-.2, y - r * .75), z, r * 1.75); return this; } }
+    const g = new THREE.IcosahedronGeometry(r, 1).attributes.position; for (let i = 0; i < g.count; i += 3) this.tri(...[0, 1, 2].map(k => { const X = g.getX(i + k), Y = g.getY(i + k), Z = g.getZ(i + k), w = 1 + .13 * Math.sin(X * 5.1 + Y * 3.7 + Z * 4.3 + x); return [x + X * w, y + Y * sy * w, z + Z * w]; }), color); return this; }
   get empty() { return !this.pos.length; }
   geometry(withUv = false, planar = 0) {
     if (planar) this.uv = this.pos.reduce((a, _, i) => (i % 3 === 0 && a.push(this.pos[i] / planar, this.pos[i + 2] / planar), a), []);
@@ -89,7 +100,8 @@ const pick = (a, t) => a[Math.floor(t * a.length) % a.length];
 const PAINT = [0xf2f2ee, 0x2a2d31, 0xaeb4b8, 0xa8322b, 0x24476e, 0x7d6a55];
 
 // motorbikes parked at the kerb: only noted down here, drawn by parked.js when the player is near
-export const PARKED = [], park = (t, x, y, z, yaw) => PARKED.push({ k: Math.floor(t * 6) % 6, x, y, z, yaw });
+export const PARKED = [], park = (t, x, y, z, yaw) => { if (!REAL) return PARKED.push({ k: Math.floor(t * 6) % 6, x, y, z, yaw }); if (last && Math.hypot(last.x - x, last.z - z) < 1.9) return; CUTS.push(last = { n: t < .55 ? 'bikes-3' : 'bikes-2', x, y, z, k: 1 }); };
+let last;
 export const MODELS = {
   bicycle(t, player) {
     const b = new Builder().shadow(.7, 1.8), f = player ? 0xffc928 : 0x3a7bbf;
@@ -165,7 +177,7 @@ MODELS.ped = (t, step) => person(new Builder().shadow(.6, .6), 0, 0, pick([0xe05
 MODELS.parked = t => { // riderless motorbike for the kerbside
   const b = new Builder(), c = pick([0x1f2326, 0xb52a24, 0xe9e9e4, 0x23508a, 0x3a3f44, 0x8a1f2b], t); b.wheel(.28, .13, 0, .28, -.65, 0x1d1f21, 0x9aa0a3, 8).wheel(.28, .15, 0, .28, .62, 0x1d1f21, 0x9aa0a3, 8);
   return b.box(.32, .3, .95, 0, .36, .38, c, { tw: .26, tl: .9 }).box(.3, .1, .8, 0, .68, .32, 0x1b1d1f).box(.38, .62, .12, 0, .34, -.4, c, { tz: .12 }).box(.3, .1, .5, 0, .3, -.12, 0x2a2d30).box(.62, .06, .07, 0, 1, -.44, 0x202326).box(.24, .2, .16, 0, .86, -.48, c).box(.24, .1, .04, 0, .58, .86, 0xc92f22); };
-MODELS.stander = (t, step = 0) => person(new Builder(), 0, 0, pick([0xe0503a, 0x2f7fa8, 0xf0c23b, 0x8a5aa0, 0x3f9a62, 0xefe9da], t), false, step);
+MODELS.stander = (t, step = 0) => { const b = person(new Builder(), 0, 0, pick([0xe0503a, 0x2f7fa8, 0xf0c23b, 0x8a5aa0, 0x3f9a62, 0xefe9da], t), false, step); b.who = t; return b; };
 function person(b, x, z, shirt, raise, step) {
   for (const s of [-1, 1]) { const k = step * s * .24; b.box(.16, .8, .17, x + s * .11, 0, z + k, 0x2e3644, { tz: -k }); }
   b.box(.42, .58, .25, x, .8, z, shirt, { tw: .46 }).box(.12, .1, .12, x, 1.38, z, 0x9a6a48).ball(.16, x, 1.6, z, 0x2a211c).box(.2, .2, .05, x, 1.48, z - .14, 0x9a6a48).box(.11, .55, .12, x - .29, .82, z, shirt);

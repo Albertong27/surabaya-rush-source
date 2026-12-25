@@ -50,12 +50,12 @@ export const flyover = track => {
           const c1 = (n1 + f1) / 2, c2 = (n2 + f2) / 2, line = x => marks.quad(at(s, -c1 - x - .07, y + .006), at(s, -c1 - x + .07, y + .006), at(t, -c2 - x + .07, z + .006), at(t, -c2 - x - .07, z + .006), 0xe8e6dc);
           line(HW - .28); if (g > -.2) { line(-HW + .28); if (k % 3 === 0) for (const x of [-2.83, 0, 2.83]) line(x); }
           if (g > 0 || g2 > 0) marks.quad(at(s, -H + .21, .006), at(s, -H + .35, .006), at(t, -H2 + .35, .006), at(t, -H2 + .21, .006), 0xe8e6dc);
-          if (k % 12 === 4 && !open) { const [X, , Z] = at(s, -f1 - 1.2, 0); solid.cyl(.1, 7, X, y, Z, 0x6b7472, 6).cyl(.35, .3, X, y + 7, Z, 0x4f5856, 8, .5); bulbs.box(.45, .1, .45, X, y + 6.92, Z, 0xffffff); }
+          if (k % 12 === 4 && !open) { const [X, , Z] = at(s, -f1 - 1.2, 0); if (typeof __REAL__ !== 'undefined' && __REAL__) { const [ax, , az] = at(s, -f1 + 1, 0); solid.lamp(bulbs, X, Z, ax, az, y + .17); } else solid.cyl(.1, 7, X, y, Z, 0x6b7472, 6).cyl(.35, .3, X, y + 7, Z, 0x4f5856, 8, .5) && bulbs.box(.45, .1, .45, X, y + 6.92, Z, 0xffffff); }
           if (k % 9 === 2 && y > 1.4 && !(s > 1935 && s < 2050)) { const [X, , Z] = at(s, -f1 - 5, 0); solid.cyl(.24, 4.4, X, -.2, Z, 0x6d5a45, 7, .15).crown(2.1, X, 5, Z, 0x447a38, .8).crown(1.5, X + 1, 6, Z - .8, 0x5d8f45, .8); }
           // striped marker where the roads part
           if (nose >= s && nose < s + 2) { const q = track.pose(nose + 1, -(track.hw(nose + 1) + gap(nose + 1) / 2)); for (let i = 0; i < 4; i++) solid.cyl(.27, .3, q.x, .1 + i * .3, q.z, i % 2 ? 0x2b3032 : 0xf4c430, 10); }
         }
-        add(road, roadM, true); add(solid, plain); add(marks, markM); add(bulbs, bulbM);
+        add(road, roadM, true); solid.concrete = true; add(solid, plain); add(marks, markM); add(bulbs, bulbM);
       }
       // the ramps: deck, parapets, solid base while low and piers once high
       for (const { w, p } of paths) for (let c = 0; c < p.length - 1; c += 18) {
@@ -66,7 +66,7 @@ export const flyover = track => {
           if (!joined) { q(solid, -w - .25, w + .25, -.9, -.9, 0x9d9a90); if (p[i][2] < 4.2) for (const d of [-1, 1]) { const a = P(i, d * w, 0), b = P(i + 1, d * w, 0); two(solid, [a[0], -.24, a[2]], [b[0], -.24, b[2]], [b[0], b[1] - .8, b[2]], [a[0], a[1] - .8, a[2]], 0xb9b4a6); } else if (i % 5 === 0 && track.station.far(p[i][0], p[i][1]) > 6.5) { const a = P(i, 0, 0); solid.cyl(.85, a[1] - 1, a[0], -.24, a[2], 0xbdb9ad, 10).box(w * 1.5, .7, 1.6, a[0], a[1] - 1.6, a[2], 0xaeaa9e); } }
           for (const x of [-w + .3, w - .3]) marks.quad(P(i, x - .07, .07), P(i, x + .07, .07), P(i + 1, x + .07, .07), P(i + 1, x - .07, .07), 0xe8e6dc);
         }
-        add(road, roadM, true); add(solid, plain); add(marks, markM);
+        add(road, roadM, true); solid.concrete = true; add(solid, plain); add(marks, markM);
       }
     },
   };
